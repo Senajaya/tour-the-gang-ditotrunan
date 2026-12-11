@@ -1,23 +1,28 @@
 // =========================================================
-// KONFIGURASI SUPABASE AUTH (ISI URL & PUBLISHABLE KEY ANDA)
+// KONFIGURASI SUPABASE AUTH (ISI URL & KEY SUPABASE ANDA)
 // =========================================================
 const SUPABASE_URL = 'https://qfzkggkoagpfbhllmnhs.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_JhV7xkjScvoOqZCt35kDjg_zNKXTPxO';
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// State Pengguna & Role
 let currentUser = null;
-let currentRole = 'kontributor'; // 'admin' atau 'kontributor'
+let currentRole = 'kontributor';
 let isRegisterMode = false;
 
-// State Peta
 const DITOTRUNAN_CENTER = [-8.1335, 113.2248];
 let map = null;
 let markersLayer = null;
+let geofenceLayer = null;
 let tourLine = null;
 let userMarker = null;
+let userAccuracyCircle = null;
 let isPickingLocation = false;
 let allLocations = [];
+
+// State Audio Pemandu Otomatis (Geofence)
+let isAudioGuideActive = false;
+let watchId = null;
+let spokenLocationIds = new Set(); // Mencegah suara berulang terus di titik yang sama
 
 const categoryStyle = {
   layanan:   { color: '#047857', label: 'Layanan Publik', icon: '🏛️' },
@@ -27,7 +32,7 @@ const categoryStyle = {
 };
 
 // =========================================================
-// 1. NAVIGASI HALAMAN (LANDING -> LOGIN -> APP)
+// 1. NAVIGASI & AUTENTIKASI
 // =========================================================
 function showView(viewId) {
   ['landingView', 'loginView', 'appView'].forEach(id => {
@@ -46,17 +51,11 @@ function toggleAuthMode() {
   isRegisterMode = !isRegisterMode;
   document.getElementById('nameField').classList.toggle('hidden', !isRegisterMode);
   document.getElementById('authTitle').textContent = isRegisterMode ? 'Daftar Akun Kontributor' : 'Masuk ke Tour The Gang';
-  document.getElementById('authSubtitle').textContent = isRegisterMode
-    ? 'Buat akun untuk ikut memetakan dan memperbarui data gang Ditotrunan.'
-    : 'Gunakan akun Admin atau Kontributor untuk mengakses peta Ditotrunan.';
   document.getElementById('authSubmitBtn').textContent = isRegisterMode ? 'Daftar Sekarang' : 'Masuk Sekarang';
   document.getElementById('authToggleText').textContent = isRegisterMode ? 'Sudah punya akun?' : 'Belum punya akun kontributor?';
   document.getElementById('authToggleBtn').textContent = isRegisterMode ? 'Masuk di sini' : 'Daftar Akun Baru';
 }
 
-// =========================================================
-// 2. AUTENTIKASI LOGIN / REGISTER & CEK ROLE
-// =========================================================
 async function handleAuth(e) {
   e.preventDefault();
   const btn = document.getElementById('authSubmitBtn');
@@ -69,13 +68,11 @@ async function handleAuth(e) {
 
   try {
     if (isRegisterMode) {
-      const { data, error } = await supabaseClient.auth.signUp({
-        email,
-        password,
-        options: { data: { full_name: fullName } }
+      const { error } = await supabaseClient.auth.signUp({
+        email, password, options: { data: { full_name: fullName } }
       });
       if (error) throw error;
-      alert('Pendaftaran berhasil! Silakan masuk menggunakan akun Anda.');
+      alert('Pendaftaran berhasil! Silakan cek email Anda untuk klik tautan konfirmasi sebelum masuk.');
       toggleAuthMode();
     } else {
       const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
@@ -92,7 +89,6 @@ async function handleAuth(e) {
 
 async function loadUserSession(user) {
   currentUser = user;
-  // Ambil role dari tabel profiles
   const { data: profile } = await supabaseClient
     .from('profiles')
     .select('role, full_name')
@@ -101,7 +97,6 @@ async function loadUserSession(user) {
 
   currentRole = profile?.role || 'kontributor';
 
-  // Sesuaikan tampilan UI berdasarkan Role
   const badge = document.getElementById('roleBadge');
   badge.textContent = currentRole.toUpperCase();
   badge.className = currentRole === 'admin'
@@ -116,38 +111,159 @@ async function loadUserSession(user) {
 }
 
 async function logoutUser() {
+  stopAudioGuide();
   await supabaseClient.auth.signOut();
   currentUser = null;
   currentRole = 'kontributor';
   showView('landingView');
 }
 
-// Cek apakah user masih dalam keadaan login saat halaman di-refresh
 supabaseClient.auth.getSession().then(({ data: { session } }) => {
-  if (session?.user) {
-    loadUserSession(session.user);
-  }
+  if (session?.user) loadUserSession(session.user);
 });
 
 // =========================================================
-// 3. INISIALISASI PETA & AMBIL DATA
+// 2. FITUR UNGGULAN: AUDIO PEMANDU OTOMATIS (GEOFENCE 30M)
+// =========================================================
+function getDistanceMeters(lat1, lon1, lat2, lon2) {
+  const R = 6371e3; // Radius bumi dalam meter
+  const p1 = lat1 * Math.PI / 180;
+  const p2 = lat2 * Math.PI / 180;
+  const dp = (lat2 - lat1) * Math.PI / 180;
+  const dl = (lon2 - lon1) * Math.PI / 180;
+  const a = Math.sin(dp / 2) * Math.sin(dp / 2) +
+            Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function playAudioStory(title, storyText) {
+  if (!('speechSynthesis' in window)) {
+    alert('Browser Anda tidak mendukung fitur suara pemandu.');
+    return;
+  }
+
+  window.speechSynthesis.cancel(); // Hentikan suara sebelumnya jika ada
+
+  const textToSpeak = storyText && storyText.trim().length > 0
+    ? storyText
+    : `Anda berada di sekitar ${title}, Kelurahan Ditotrunan.`;
+
+  document.getElementById('audioTitle').textContent = title;
+  document.getElementById('audioSubtitle').textContent = textToSpeak;
+  document.getElementById('audioPlayerBar').classList.remove('hidden');
+
+  const utterance = new SpeechSynthesisUtterance(textToSpeak);
+  utterance.lang = 'id-ID'; // Bahasa Indonesia
+  utterance.rate = 0.96;    // Kecepatan bicara natural
+  utterance.pitch = 1.0;
+
+  utterance.onend = () => {
+    document.getElementById('audioPlayerBar').classList.add('hidden');
+  };
+
+  window.speechSynthesis.speak(utterance);
+}
+
+function stopAudioStory() {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  document.getElementById('audioPlayerBar').classList.add('hidden');
+}
+
+function toggleAudioGuide() {
+  if (isAudioGuideActive) {
+    stopAudioGuide();
+  } else {
+    startAudioGuide();
+  }
+}
+
+function startAudioGuide() {
+  if (!navigator.geolocation) {
+    alert('Perangkat Anda tidak mendukung pelacakan GPS.');
+    return;
+  }
+
+  // Pancing izin audio browser saat tombol diklik pengguna
+  playAudioStory('Mode Pemandu Otomatis Aktif', 'Mode pemandu audio otomatis diaktifkan. Narasi akan berbunyi saat Anda mendekati titik lokasi dalam radius tiga puluh meter.');
+
+  isAudioGuideActive = true;
+  spokenLocationIds.clear();
+
+  const btn = document.getElementById('audioGuideToggle');
+  btn.classList.add('guide-active', 'bg-emerald-950', 'border-emerald-400');
+  document.getElementById('guideStatusText').textContent = 'ON (Radar 30m)';
+
+  watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const { latitude, longitude } = pos.coords;
+      updateUserPositionOnMap(latitude, longitude);
+
+      // Cek jarak pengguna ke semua titik lokasi yang sudah approved
+      allLocations
+        .filter(loc => loc.status === 'approved')
+        .forEach(loc => {
+          const radius = loc.trigger_radius || 30;
+          const dist = getDistanceMeters(latitude, longitude, loc.latitude, loc.longitude);
+
+          if (dist <= radius && !spokenLocationIds.has(loc.id)) {
+            spokenLocationIds.add(loc.id);
+            map.flyTo([loc.latitude, loc.longitude], 18);
+            const story = loc.audio_story || loc.description || `Selamat datang di ${loc.name}, ${loc.gang_address}.`;
+            playAudioStory(`${loc.name} (${Math.round(dist)}m)`, story);
+          }
+        });
+    },
+    (err) => {
+      alert('Gagal melacak posisi GPS: ' + err.message);
+      stopAudioGuide();
+    },
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+  );
+}
+
+function stopAudioGuide() {
+  isAudioGuideActive = false;
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  stopAudioStory();
+  const btn = document.getElementById('audioGuideToggle');
+  btn.classList.remove('guide-active', 'bg-emerald-950', 'border-emerald-400');
+  document.getElementById('guideStatusText').textContent = 'OFF';
+}
+
+function updateUserPositionOnMap(lat, lng) {
+  if (userMarker) map.removeLayer(userMarker);
+  if (userAccuracyCircle) map.removeLayer(userAccuracyCircle);
+
+  userMarker = L.circleMarker([lat, lng], {
+    radius: 9, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
+  }).addTo(map).bindPopup('<b>Posisi Anda Sekarang</b>');
+
+  userAccuracyCircle = L.circle([lat, lng], {
+    radius: 30, color: '#10b981', fillColor: '#10b981', fillOpacity: 0.12, weight: 1
+  }).addTo(map);
+}
+
+// =========================================================
+// 3. PETA & RENDER DATA LOKASI
 // =========================================================
 function initMapIfNeeded() {
   if (map) return;
   map = L.map('map').setView(DITOTRUNAN_CENTER, 16);
 
   const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19,
-    attribution: '&copy; OpenStreetMap'
+    maxZoom: 19, attribution: '&copy; OpenStreetMap'
   }).addTo(map);
 
   const satelitLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-    maxZoom: 19,
-    attribution: '&copy; Esri Satellite'
+    maxZoom: 19, attribution: '&copy; Esri Satellite'
   });
 
   L.control.layers({ "Peta Jalan (OSM)": osmLayer, "Citra Satelit": satelitLayer }).addTo(map);
   markersLayer = L.layerGroup().addTo(map);
+  geofenceLayer = L.layerGroup().addTo(map);
 
   map.on('click', function(e) {
     if (!isPickingLocation) return;
@@ -180,11 +296,10 @@ function renderLocations() {
   const listEl = document.getElementById('locationList');
 
   markersLayer.clearLayers();
+  geofenceLayer.clearLayers();
   listEl.innerHTML = '';
 
-  // Peta utama hanya menampilkan lokasi yang sudah berstatus 'approved'
   const approvedLocations = allLocations.filter(item => item.status === 'approved');
-
   const filtered = approvedLocations.filter(item => {
     const matchCat = cat === 'all' || item.category === cat;
     const matchKey = item.name.toLowerCase().includes(keyword) || item.gang_address.toLowerCase().includes(keyword);
@@ -200,6 +315,18 @@ function renderLocations() {
     const style = categoryStyle[loc.category] || categoryStyle.fasilitas;
     const cleanPhone = (loc.phone || '').replace(/[^0-9]/g, '');
     const waText = encodeURIComponent(`Halo ${loc.name}, saya melihat informasi lokasi Anda di aplikasi Tour The Gang Ditotrunan.`);
+    const safeName = loc.name.replace(/'/g, "\\'");
+    const safeStory = (loc.audio_story || loc.description || '').replace(/'/g, "\\'").replace(/\n/g, ' ');
+
+    // Lingkaran radius 30m di peta sebagai penanda zona audio pemandu
+    L.circle([loc.latitude, loc.longitude], {
+      radius: loc.trigger_radius || 30,
+      color: style.color,
+      fillColor: style.color,
+      fillOpacity: 0.08,
+      weight: 1,
+      dashArray: '4, 4'
+    }).addTo(geofenceLayer);
 
     const customIcon = L.divIcon({
       className: '',
@@ -209,14 +336,16 @@ function renderLocations() {
     });
 
     const popupHtml = `
-      <div class="min-w-[200px] space-y-1.5">
+      <div class="min-w-[210px] space-y-1.5">
         <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100">${style.label}</span>
         <h3 class="font-bold text-sm text-slate-900">${loc.name}</h3>
         <p class="text-xs text-slate-600">${loc.gang_address}</p>
-        <p class="text-[11px] font-mono text-slate-500">${loc.latitude}, ${loc.longitude}</p>
+        <button onclick="playAudioStory('${safeName}', '${safeStory}')"
+          class="w-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold py-1.5 rounded mt-1">
+          🎧 Dengarkan Cerita Gang
+        </button>
         <div class="pt-1 flex gap-1.5">
           ${cleanPhone ? `<a href="https://wa.me/${cleanPhone}?text=${waText}" target="_blank" class="flex-1 text-center bg-emerald-600 text-white text-xs font-semibold py-1.5 rounded">WhatsApp</a>` : ''}
-          ${cleanPhone ? `<a href="tel:+${cleanPhone}" class="px-2.5 bg-slate-200 text-slate-800 text-xs font-semibold py-1.5 rounded">Telp</a>` : ''}
           <a href="https://www.google.com/maps/dir/?api=1&destination=${loc.latitude},${loc.longitude}" target="_blank" class="px-2.5 bg-blue-600 text-white text-xs font-semibold py-1.5 rounded">Rute</a>
         </div>
       </div>
@@ -230,18 +359,18 @@ function renderLocations() {
       <div class="flex justify-between items-start gap-2 cursor-pointer" onclick="focusLocation(${loc.latitude}, ${loc.longitude})">
         <div>
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${style.color}">${style.icon} ${style.label}</span>
-          ${loc.pending_edit ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 ml-1">⏳ Menunggu Review Edit</span>` : ''}
+          ${loc.pending_edit ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 ml-1">⏳ Review Edit</span>` : ''}
           <h3 class="font-bold text-sm text-slate-900 mt-1">${loc.name}</h3>
           <p class="text-xs text-slate-500">${loc.gang_address}</p>
         </div>
         <div class="flex gap-1">
-          <button type="button" onclick="event.stopPropagation(); copyCoord('${loc.latitude}, ${loc.longitude}')"
-            class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded text-slate-600" title="Salin Koordinat">📋</button>
+          <button type="button" onclick="event.stopPropagation(); playAudioStory('${safeName}', '${safeStory}')"
+            class="text-[11px] bg-amber-400 hover:bg-amber-300 px-2 py-1 rounded font-bold text-slate-900" title="Putar Audio Pemandu">🎧</button>
           <button type="button" onclick="event.stopPropagation(); openEditModal(${loc.id})"
-            class="text-[11px] bg-amber-100 hover:bg-amber-200 px-2 py-1 rounded text-amber-800" title="Edit / Usulkan Perubahan">✏️</button>
+            class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded text-slate-700" title="Edit">✏️</button>
           ${currentRole === 'admin' ? `
-            <button type="button" onclick="event.stopPropagation(); deleteLocation(${loc.id}, '${loc.name.replace(/'/g, "\\'")}')"
-              class="text-[11px] bg-red-100 hover:bg-red-200 px-2 py-1 rounded text-red-700" title="Hapus Lokasi">🗑️</button>
+            <button type="button" onclick="event.stopPropagation(); deleteLocation(${loc.id}, '${safeName}')"
+              class="text-[11px] bg-red-100 hover:bg-red-200 px-2 py-1 rounded text-red-700" title="Hapus">🗑️</button>
           ` : ''}
         </div>
       </div>
@@ -263,7 +392,7 @@ function renderLocations() {
 }
 
 // =========================================================
-// 4. PANEL PERSETUJUAN KHUSUS ADMIN
+// 4. PANEL PERSETUJUAN ADMIN & FORM MODAL
 // =========================================================
 function renderApprovalQueue() {
   const queueItems = allLocations.filter(l => l.status === 'pending' || l.pending_edit !== null);
@@ -288,8 +417,7 @@ function renderApprovalQueue() {
         </div>
         <h4 class="font-bold text-sm text-slate-900">${preview.name}</h4>
         <p class="text-xs text-slate-600">${preview.gang_address} • <span class="font-mono">${preview.latitude}, ${preview.longitude}</span></p>
-        <p class="text-xs text-slate-500">WA: ${preview.phone || '-'} | Jam: ${preview.open_hours || '-'}</p>
-        <p class="text-xs text-slate-600 italic">"${preview.description || '-'}"</p>
+        <p class="text-xs text-emerald-800 bg-emerald-50 p-2 rounded">🎧 <b>Naskah Audio:</b> "${preview.audio_story || '-'}"</p>
         <div class="flex gap-2 pt-2">
           <button onclick="processApproval(${item.id}, 'approve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg">
             ✅ Setujui &amp; Tayangkan
@@ -323,9 +451,6 @@ function toggleApprovalModal(show) {
   document.getElementById('approvalModal').classList.toggle('hidden', !show);
 }
 
-// =========================================================
-// 5. FORM TAMBAH / EDIT & UTILITAS PETA
-// =========================================================
 function openCreateModal() {
   document.getElementById('addForm').reset();
   document.getElementById('fId').value = '';
@@ -346,6 +471,7 @@ function openEditModal(id) {
   document.getElementById('fLng').value = loc.longitude;
   document.getElementById('fHours').value = loc.open_hours || '';
   document.getElementById('fDesc').value = loc.description || '';
+  document.getElementById('fAudioStory').value = loc.audio_story || '';
 
   document.getElementById('modalTitle').textContent = currentRole === 'admin' ? 'Edit Titik Lokasi' : 'Usulkan Perubahan Data';
   toggleAddModal(true);
@@ -371,7 +497,8 @@ async function saveLocation(e) {
     longitude: document.getElementById('fLng').value,
     phone: document.getElementById('fPhone').value,
     open_hours: document.getElementById('fHours').value,
-    description: document.getElementById('fDesc').value
+    description: document.getElementById('fDesc').value,
+    audio_story: document.getElementById('fAudioStory').value
   };
 
   try {
@@ -410,19 +537,11 @@ async function deleteLocation(id, name) {
 
 function focusLocation(lat, lng) { map.flyTo([lat, lng], 18); }
 
-function copyCoord(text) {
-  navigator.clipboard.writeText(text);
-  alert('Koordinat berhasil disalin: ' + text);
-}
-
 function locateUser() {
   if (!navigator.geolocation) return alert('Browser Anda tidak mendukung GPS.');
   navigator.geolocation.getCurrentPosition(pos => {
     const { latitude, longitude } = pos.coords;
-    if (userMarker) map.removeLayer(userMarker);
-    userMarker = L.circleMarker([latitude, longitude], {
-      radius: 9, fillColor: '#2563eb', color: '#ffffff', weight: 3, fillOpacity: 1
-    }).addTo(map).bindPopup('<b>Posisi Anda Sekarang</b>').openPopup();
+    updateUserPositionOnMap(latitude, longitude);
     map.flyTo([latitude, longitude], 17);
   }, () => alert('Gagal mendapatkan lokasi GPS. Pastikan izin lokasi diaktifkan.'), { enableHighAccuracy: true });
 }
