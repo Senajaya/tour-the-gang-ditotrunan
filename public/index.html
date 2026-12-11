@@ -7,7 +7,6 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <!-- Supabase Auth Client -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     #map { height: 100%; width: 100%; z-index: 1; }
@@ -16,6 +15,12 @@
       border-radius: 9999px; color: white; font-weight: bold;
       border: 3px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
     }
+    @keyframes pulse-ring {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+    .guide-active { animation: pulse-ring 2s infinite; }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-800">
@@ -39,10 +44,10 @@
         Kelurahan Ditotrunan • Kabupaten Lumajang
       </span>
       <h1 class="text-4xl md:text-6xl font-extrabold leading-tight">
-        Jelajahi Setiap Sudut &amp; Potensi Gang <span class="text-amber-400">Ditotrunan</span>
+        Jelajahi Setiap Sudut &amp; Cerita Gang <span class="text-amber-400">Ditotrunan</span>
       </h1>
       <p class="text-emerald-100 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
-        Platform pemetaan partisipatif berbasis koordinat nyata untuk menemukan layanan publik, kuliner UMKM lokal, fasilitas kesehatan, serta rute wisata jalan kaki antar gang lengkap dengan kontak langsung.
+        Peta interaktif dengan <b>Audio Pemandu Otomatis</b> yang menceritakan sejarah gang dan rekomendasi UMKM lokal saat Anda melangkah mendekati lokasi.
       </p>
 
       <div class="pt-4 flex flex-col sm:flex-row gap-4 justify-center">
@@ -53,9 +58,9 @@
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-10 text-left">
         <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
-          <div class="text-2xl mb-2">📍</div>
-          <h3 class="font-bold text-base">Koordinat Presisi &amp; GPS</h3>
-          <p class="text-xs text-emerald-100 mt-1">Navigasi langsung ke titik lokasi gang menggunakan pelacakan GPS real-time.</p>
+          <div class="text-2xl mb-2">🎧</div>
+          <h3 class="font-bold text-base">Audio Pemandu Otomatis</h3>
+          <p class="text-xs text-emerald-100 mt-1">Narasi suara otomatis menyala saat Anda berada dalam radius 30 meter dari titik lokasi.</p>
         </div>
         <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
           <div class="text-2xl mb-2">💬</div>
@@ -65,7 +70,7 @@
         <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
           <div class="text-2xl mb-2">🛡️</div>
           <h3 class="font-bold text-base">Pemetaan Kolaboratif</h3>
-          <p class="text-xs text-emerald-100 mt-1">Kontributor dapat mengusulkan titik baru dan pembaruan data dengan verifikasi Admin.</p>
+          <p class="text-xs text-emerald-100 mt-1">Kontributor dapat mengusulkan titik baru dan cerita audio dengan verifikasi Admin.</p>
         </div>
       </div>
     </div>
@@ -76,7 +81,7 @@
   </section>
 
   <!-- =========================================================
-       VIEW 2: HALAMAN LOGIN & PENDAFTARAN KONTRIBUTOR
+       VIEW 2: HALAMAN LOGIN & PENDAFTARAN
   ========================================================== -->
   <section id="loginView" class="hidden min-h-screen flex items-center justify-center bg-slate-100 p-4">
     <div class="bg-white max-w-md w-full rounded-2xl shadow-xl p-8 space-y-6 border border-slate-200">
@@ -121,7 +126,7 @@
   </section>
 
   <!-- =========================================================
-       VIEW 3: APLIKASI UTAMA (PETA & DASHBOARD ROLE)
+       VIEW 3: APLIKASI UTAMA (PETA & AUDIO PEMANDU)
   ========================================================== -->
   <section id="appView" class="hidden h-screen flex flex-col overflow-hidden">
     <!-- Header -->
@@ -139,7 +144,12 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Tombol Antrean Persetujuan (Hanya muncul untuk ADMIN) -->
+        <!-- Tombol Audio Pemandu Otomatis (Geofence 30m) -->
+        <button id="audioGuideToggle" onclick="toggleAudioGuide()" class="bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-bold px-3 py-2 rounded-lg border border-amber-400/50 flex items-center gap-1.5">
+          🎧 Pemandu Otomatis: <span id="guideStatusText">OFF</span>
+        </button>
+
+        <!-- Tombol Antrean Persetujuan (Admin) -->
         <button id="adminQueueBtn" onclick="toggleApprovalModal(true)" class="hidden bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow flex items-center gap-1.5">
           🔔 Persetujuan (<span id="pendingCount">0</span>)
         </button>
@@ -148,7 +158,7 @@
           📍 Posisi Saya
         </button>
         <button onclick="openCreateModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold px-3 py-2 rounded-lg shadow">
-          + Usulkan / Tambah Titik
+          + Titik Baru
         </button>
         <button onclick="logoutUser()" class="bg-emerald-900 hover:bg-emerald-950 text-emerald-100 text-xs font-semibold px-3 py-2 rounded-lg">
           Keluar
@@ -183,15 +193,33 @@
 
       <section class="flex-1 relative h-1/2 md:h-full order-1 md:order-2">
         <div id="map"></div>
+
+        <!-- Banner Klik Koordinat -->
         <div id="pickBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg">
           Klik titik lokasi di peta untuk mengambil koordinat...
+        </div>
+
+        <!-- Floating Player Audio Pemandu Wisata -->
+        <div id="audioPlayerBar" class="hidden absolute bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-[1000] bg-slate-900/95 backdrop-blur text-white p-4 rounded-2xl shadow-2xl border border-emerald-500/40 space-y-2">
+          <div class="flex justify-between items-start gap-2">
+            <div>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                🔊 PEMANDU AUDIO AKTIF
+              </span>
+              <h4 id="audioTitle" class="font-bold text-sm text-white mt-0.5">Nama Lokasi</h4>
+            </div>
+            <button onclick="stopAudioStory()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
+              ⏹ Stop
+            </button>
+          </div>
+          <p id="audioSubtitle" class="text-xs text-slate-300 leading-relaxed max-h-20 overflow-y-auto"></p>
         </div>
       </section>
     </main>
   </section>
 
   <!-- =========================================================
-       MODAL 1: TAMBAH / EDIT TITIK LOKASI
+       MODAL 1: TAMBAH / EDIT TITIK LOKASI + NASKAH AUDIO
   ========================================================== -->
   <div id="addModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
     <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
@@ -201,7 +229,7 @@
       </div>
 
       <p id="contributorNotice" class="hidden text-[11px] bg-amber-50 text-amber-800 border border-amber-200 p-2.5 rounded-lg">
-        ℹ️ Sebagai <b>Kontributor</b>, data baru atau perubahan Anda akan masuk ke antrean verifikasi <b>Admin</b> sebelum tampil secara publik.
+        ℹ️ Sebagai <b>Kontributor</b>, usulan titik dan cerita audio Anda akan diverifikasi <b>Admin</b> sebelum tayang.
       </p>
 
       <form id="addForm" onsubmit="saveLocation(event)" class="space-y-3 text-sm">
@@ -242,9 +270,13 @@
           </div>
         </div>
         <div>
-          <label class="block font-medium mb-1">Jam Buka &amp; Keterangan</label>
+          <label class="block font-medium mb-1">Jam Buka &amp; Deskripsi Singkat</label>
           <input type="text" id="fHours" value="08.00 - 17.00 WIB" class="w-full border rounded-lg px-3 py-2 mb-2" />
-          <textarea id="fDesc" rows="2" placeholder="Informasi singkat tempat..." class="w-full border rounded-lg px-3 py-2"></textarea>
+          <textarea id="fDesc" rows="2" placeholder="Info singkat layanan/produk..." class="w-full border rounded-lg px-3 py-2"></textarea>
+        </div>
+        <div class="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
+          <label class="block font-bold text-emerald-900 text-xs mb-1">🎧 Naskah Cerita Pemandu Audio (Dibacakan Otomatis)</label>
+          <textarea id="fAudioStory" rows="3" placeholder="Contoh: Selamat datang di Gang Melati. Gang ini terkenal dengan pengrajin kue tradisional sejak tahun 1980..." class="w-full border border-emerald-300 rounded-lg px-3 py-2 text-xs bg-white"></textarea>
         </div>
         <button type="submit" id="submitBtn" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg">
           Kirim Data
@@ -265,10 +297,7 @@
         </div>
         <button onclick="toggleApprovalModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
       </div>
-
-      <div id="pendingList" class="space-y-3">
-        <p class="text-sm text-slate-400 text-center py-6">Tidak ada usulan yang menunggu persetujuan.</p>
-      </div>
+      <div id="pendingList" class="space-y-3"></div>
     </div>
   </div>
 
