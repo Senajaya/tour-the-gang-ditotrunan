@@ -13,22 +13,38 @@ const DITOTRUNAN_CENTER = [-8.1335, 113.2248];
 let map = null;
 let markersLayer = null;
 let geofenceLayer = null;
+let gangPathsLayer = null;
 let tourLine = null;
 let userMarker = null;
 let userAccuracyCircle = null;
+let currentUserCoords = null; // Menyimpan posisi GPS terkini pengguna
+
 let isPickingLocation = false;
 let allLocations = [];
+let allGangPaths = [];
+let userStamps = [];
 
-// State Audio Pemandu Otomatis (Geofence)
+// State Gambar Jalur Mikro Gang
+let isDrawingPath = false;
+let draftPathCoords = [];
+let draftPathPolyline = null;
+
+// State Audio Pemandu Otomatis
 let isAudioGuideActive = false;
 let watchId = null;
-let spokenLocationIds = new Set(); // Mencegah suara berulang terus di titik yang sama
+let spokenLocationIds = new Set();
 
 const categoryStyle = {
   layanan:   { color: '#047857', label: 'Layanan Publik', icon: '🏛️' },
   kuliner:   { color: '#d97706', label: 'Kuliner & UMKM', icon: '🍜' },
   kesehatan: { color: '#dc2626', label: 'Kesehatan',      icon: '🏥' },
   fasilitas: { color: '#2563eb', label: 'Fasilitas Umum', icon: '🕌' }
+};
+
+const pathStyleMap = {
+  jalan_kaki: { color: '#059669', label: '🚶 Khusus Pejalan Kaki / Sepeda', dash: null },
+  motor:      { color: '#f97316', label: '🛵 Muat Motor / Gang Sempit', dash: null },
+  portal:     { color: '#e11d48', label: '🚧 Jalur Berportal / Jam Tutup', dash: '8, 6' }
 };
 
 // =========================================================
@@ -43,7 +59,7 @@ function showView(viewId) {
   if (viewId === 'appView') {
     initMapIfNeeded();
     setTimeout(() => map.invalidateSize(), 200);
-    fetchLocations();
+    fetchAllData();
   }
 }
 
@@ -72,7 +88,7 @@ async function handleAuth(e) {
         email, password, options: { data: { full_name: fullName } }
       });
       if (error) throw error;
-      alert('Pendaftaran berhasil! Silakan cek email Anda untuk klik tautan konfirmasi sebelum masuk.');
+      alert('Pendaftaran berhasil! Silakan cek email untuk klik tautan konfirmasi.');
       toggleAuthMode();
     } else {
       const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
@@ -91,7 +107,7 @@ async function loadUserSession(user) {
   currentUser = user;
   const { data: profile } = await supabaseClient
     .from('profiles')
-    .select('role, full_name')
+    .select('role')
     .eq('id', user.id)
     .single();
 
@@ -123,10 +139,10 @@ supabaseClient.auth.getSession().then(({ data: { session } }) => {
 });
 
 // =========================================================
-// 2. FITUR UNGGULAN: AUDIO PEMANDU OTOMATIS (GEOFENCE 30M)
+// 2. HITUNG JARAK GPS & PASPOR DIGITAL WARGA (CHECK-IN < 30M)
 // =========================================================
 function getDistanceMeters(lat1, lon1, lat2, lon2) {
-  const R = 6371e3; // Radius bumi dalam meter
+  const R = 6371e3;
   const p1 = lat1 * Math.PI / 180;
   const p2 = lat2 * Math.PI / 180;
   const dp = (lat2 - lat1) * Math.PI / 180;
@@ -136,31 +152,238 @@ function getDistanceMeters(lat1, lon1, lat2, lon2) {
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function playAudioStory(title, storyText) {
-  if (!('speechSynthesis' in window)) {
-    alert('Browser Anda tidak mendukung fitur suara pemandu.');
+async function fetchPassportStamps() {
+  if (!currentUser) return;
+  try {
+    const res = await fetch(`/api/locations?resource=passport&user_id=${currentUser.id}`);
+    const data = await res.json();
+    if (res.ok) {
+      userStamps = data;
+      updatePassportUI();
+    }
+  } catch (err) {
+    console.error('Gagal memuat paspor:', err);
+  }
+}
+
+function updatePassportUI() {
+  const count = userStamps.length;
+  const pct = Math.min(100, (count / 5) * 100);
+
+  document.getElementById('stampCountBadge').textContent = count;
+  document.getElementById('passportProgressText').textContent = `${count} / 5 Cap`;
+  document.getElementById('passportProgressBar').style.width = `${pct}%`;
+
+  // Tampilkan Lencana & Voucher jika sudah >= 5 cap
+  document.getElementById('rewardCard').classList.toggle('hidden', count < 5);
+
+  const historyEl = document.getElementById('stampHistoryList');
+  if (count === 0) {
+    historyEl.innerHTML = `<p class="text-slate-400 text-center py-4">Belum ada cap paspor. Datangi titik lokasi (&lt; 30m) dan tekan Check-in!</p>`;
     return;
   }
 
-  window.speechSynthesis.cancel(); // Hentikan suara sebelumnya jika ada
+  historyEl.innerHTML = userStamps.map(s => `
+    <div class="flex items-center justify-between bg-slate-50 border rounded-lg p-2.5">
+      <div>
+        <div class="font-bold text-slate-800">✅ ${s.locations?.name || 'Titik Lokasi'}</div>
+        <div class="text-[11px] text-slate-500">${s.locations?.gang_address || ''}</div>
+      </div>
+      <span class="text-[10px] font-bold bg-indigo-100 text-indigo-800 px-2 py-1 rounded">TERCAP</span>
+    </div>
+  `).join('');
+}
 
-  const textToSpeak = storyText && storyText.trim().length > 0
-    ? storyText
-    : `Anda berada di sekitar ${title}, Kelurahan Ditotrunan.`;
+async function checkInLocation(locationId, locName, locLat, locLng) {
+  if (!currentUser) return alert('Silakan login terlebih dahulu.');
 
+  // Ambil posisi GPS terbaru pengguna untuk validasi < 30 meter
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const { latitude, longitude } = pos.coords;
+      updateUserPositionOnMap(latitude, longitude);
+
+      const distance = getDistanceMeters(latitude, longitude, locLat, locLng);
+      if (distance > 30) {
+        alert(`❌ Anda masih berjarak ${Math.round(distance)} meter dari "${locName}". Dekati lokasi hingga jarak kurang dari 30 meter untuk mendapatkan Cap Paspor!`);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/locations', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            resource: 'passport',
+            user_id: currentUser.id,
+            user_email: currentUser.email,
+            location_id: locationId
+          })
+        });
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error);
+
+        alert(`🎉 Selamat! Anda berhasil Check-in dan mendapat Cap Paspor di "${locName}" (Jarak: ${Math.round(distance)}m).`);
+        await fetchPassportStamps();
+        renderLocations();
+      } catch (err) {
+        alert('Gagal Check-in: ' + err.message);
+      }
+    },
+    () => alert('Gagal membaca GPS HP Anda. Pastikan izin lokasi aktif.'),
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+function togglePassportModal(show) {
+  document.getElementById('passportModal').classList.toggle('hidden', !show);
+}
+
+// =========================================================
+// 3. LIVE STATUS REAL-TIME TINGKAT GANG
+// =========================================================
+async function promptLiveStatus(locationId, currentStatus) {
+  const newStatus = prompt(
+    'Masukkan Kabar Live / Pengumuman Real-Time untuk titik ini:\n(Contoh: "Kue lupis baru matang hangat!" atau "Posyandu pindah ke Balai RW 02")',
+    currentStatus || ''
+  );
+  if (newStatus === null) return; // Pengguna menekan Cancel
+
+  try {
+    const res = await fetch('/api/locations', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'update_live_status',
+        id: locationId,
+        live_status: newStatus
+      })
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error);
+    alert(result.message);
+    fetchLocations();
+  } catch (err) {
+    alert('Gagal memperbarui Live Status: ' + err.message);
+  }
+}
+
+// =========================================================
+// 4. PETA JALUR MIKRO GANG (MICRO-NAVIGATION POLYLINES)
+// =========================================================
+async function fetchGangPaths() {
+  try {
+    const res = await fetch('/api/locations?resource=paths');
+    const data = await res.json();
+    if (res.ok) {
+      allGangPaths = data;
+      renderGangPaths();
+    }
+  } catch (err) {
+    console.error('Gagal memuat jalur gang:', err);
+  }
+}
+
+function renderGangPaths() {
+  gangPathsLayer.clearLayers();
+  allGangPaths.forEach(path => {
+    const style = pathStyleMap[path.path_type] || pathStyleMap.jalan_kaki;
+    const poly = L.polyline(path.coordinates, {
+      color: style.color,
+      weight: 5,
+      opacity: 0.85,
+      dashArray: style.dash
+    }).addTo(gangPathsLayer);
+
+    poly.bindPopup(`
+      <div class="min-w-[190px] space-y-1">
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100">${style.label}</span>
+        <h4 class="font-bold text-sm text-slate-900">${path.name}</h4>
+        <p class="text-xs text-slate-600">${path.condition_note || 'Tidak ada catatan khusus.'}</p>
+        ${currentRole === 'admin' ? `<button onclick="deleteGangPath(${path.id})" class="text-[11px] text-rose-600 underline pt-1">Hapus Jalur</button>` : ''}
+      </div>
+    `);
+  });
+}
+
+function startDrawGangPath() {
+  isDrawingPath = true;
+  draftPathCoords = [];
+  if (draftPathPolyline) map.removeLayer(draftPathPolyline);
+  document.getElementById('pathPointCount').textContent = '0';
+  document.getElementById('drawPathBanner').classList.remove('hidden');
+  map.getContainer().style.cursor = 'crosshair';
+}
+
+function finishDrawGangPath() {
+  if (draftPathCoords.length < 2) {
+    alert('Klik minimal 2 titik di peta untuk membentuk jalur gang.');
+    return;
+  }
+  isDrawingPath = false;
+  document.getElementById('drawPathBanner').classList.add('hidden');
+  map.getContainer().style.cursor = '';
+  document.getElementById('pathModal').classList.remove('hidden');
+}
+
+function cancelDrawGangPath() {
+  isDrawingPath = false;
+  draftPathCoords = [];
+  if (draftPathPolyline) map.removeLayer(draftPathPolyline);
+  document.getElementById('drawPathBanner').classList.add('hidden');
+  map.getContainer().style.cursor = '';
+}
+
+async function saveGangPath(e) {
+  e.preventDefault();
+  try {
+    const res = await fetch('/api/locations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        resource: 'paths',
+        name: document.getElementById('pName').value,
+        path_type: document.getElementById('pType').value,
+        condition_note: document.getElementById('pNote').value,
+        coordinates: draftPathCoords,
+        created_by: currentUser?.email
+      })
+    });
+    const result = await res.json();
+    if (!res.ok) throw new Error(result.error);
+
+    alert(result.message);
+    if (draftPathPolyline) map.removeLayer(draftPathPolyline);
+    document.getElementById('pathModal').classList.add('hidden');
+    e.target.reset();
+    fetchGangPaths();
+  } catch (err) {
+    alert('Gagal menyimpan jalur: ' + err.message);
+  }
+}
+
+async function deleteGangPath(id) {
+  if (!confirm('Hapus jalur gang ini?')) return;
+  await fetch(`/api/locations?resource=paths&id=${id}&role=${currentRole}`, { method: 'DELETE' });
+  fetchGangPaths();
+}
+
+// =========================================================
+// 5. AUDIO PEMANDU OTOMATIS (GEOFENCE 30M)
+// =========================================================
+function playAudioStory(title, storyText) {
+  if (!('speechSynthesis' in window)) return alert('Browser tidak mendukung suara pemandu.');
+  window.speechSynthesis.cancel();
+
+  const textToSpeak = storyText?.trim() || `Anda berada di sekitar ${title}, Kelurahan Ditotrunan.`;
   document.getElementById('audioTitle').textContent = title;
   document.getElementById('audioSubtitle').textContent = textToSpeak;
   document.getElementById('audioPlayerBar').classList.remove('hidden');
 
   const utterance = new SpeechSynthesisUtterance(textToSpeak);
-  utterance.lang = 'id-ID'; // Bahasa Indonesia
-  utterance.rate = 0.96;    // Kecepatan bicara natural
-  utterance.pitch = 1.0;
-
-  utterance.onend = () => {
-    document.getElementById('audioPlayerBar').classList.add('hidden');
-  };
-
+  utterance.lang = 'id-ID';
+  utterance.rate = 0.96;
+  utterance.onend = () => document.getElementById('audioPlayerBar').classList.add('hidden');
   window.speechSynthesis.speak(utterance);
 }
 
@@ -170,63 +393,41 @@ function stopAudioStory() {
 }
 
 function toggleAudioGuide() {
-  if (isAudioGuideActive) {
-    stopAudioGuide();
-  } else {
-    startAudioGuide();
-  }
+  isAudioGuideActive ? stopAudioGuide() : startAudioGuide();
 }
 
 function startAudioGuide() {
-  if (!navigator.geolocation) {
-    alert('Perangkat Anda tidak mendukung pelacakan GPS.');
-    return;
-  }
-
-  // Pancing izin audio browser saat tombol diklik pengguna
-  playAudioStory('Mode Pemandu Otomatis Aktif', 'Mode pemandu audio otomatis diaktifkan. Narasi akan berbunyi saat Anda mendekati titik lokasi dalam radius tiga puluh meter.');
-
+  if (!navigator.geolocation) return alert('Perangkat tidak mendukung GPS.');
+  playAudioStory('Pemandu Otomatis Aktif', 'Mode pemandu otomatis aktif. Narasi akan berbunyi saat Anda berada dalam radius tiga puluh meter dari titik lokasi.');
   isAudioGuideActive = true;
   spokenLocationIds.clear();
 
   const btn = document.getElementById('audioGuideToggle');
   btn.classList.add('guide-active', 'bg-emerald-950', 'border-emerald-400');
-  document.getElementById('guideStatusText').textContent = 'ON (Radar 30m)';
+  document.getElementById('guideStatusText').textContent = 'ON';
 
   watchId = navigator.geolocation.watchPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords;
       updateUserPositionOnMap(latitude, longitude);
 
-      // Cek jarak pengguna ke semua titik lokasi yang sudah approved
-      allLocations
-        .filter(loc => loc.status === 'approved')
-        .forEach(loc => {
-          const radius = loc.trigger_radius || 30;
-          const dist = getDistanceMeters(latitude, longitude, loc.latitude, loc.longitude);
-
-          if (dist <= radius && !spokenLocationIds.has(loc.id)) {
-            spokenLocationIds.add(loc.id);
-            map.flyTo([loc.latitude, loc.longitude], 18);
-            const story = loc.audio_story || loc.description || `Selamat datang di ${loc.name}, ${loc.gang_address}.`;
-            playAudioStory(`${loc.name} (${Math.round(dist)}m)`, story);
-          }
-        });
+      allLocations.filter(l => l.status === 'approved').forEach(loc => {
+        const dist = getDistanceMeters(latitude, longitude, loc.latitude, loc.longitude);
+        if (dist <= (loc.trigger_radius || 30) && !spokenLocationIds.has(loc.id)) {
+          spokenLocationIds.add(loc.id);
+          map.flyTo([loc.latitude, loc.longitude], 18);
+          playAudioStory(`${loc.name} (${Math.round(dist)}m)`, loc.audio_story || loc.description);
+        }
+      });
     },
-    (err) => {
-      alert('Gagal melacak posisi GPS: ' + err.message);
-      stopAudioGuide();
-    },
-    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
+    (err) => { alert('GPS error: ' + err.message); stopAudioGuide(); },
+    { enableHighAccuracy: true, maximumAge: 3000 }
   );
 }
 
 function stopAudioGuide() {
   isAudioGuideActive = false;
-  if (watchId !== null) {
-    navigator.geolocation.clearWatch(watchId);
-    watchId = null;
-  }
+  if (watchId !== null) { navigator.geolocation.clearWatch(watchId); watchId = null; }
   stopAudioStory();
   const btn = document.getElementById('audioGuideToggle');
   btn.classList.remove('guide-active', 'bg-emerald-950', 'border-emerald-400');
@@ -234,6 +435,7 @@ function stopAudioGuide() {
 }
 
 function updateUserPositionOnMap(lat, lng) {
+  currentUserCoords = { lat, lng };
   if (userMarker) map.removeLayer(userMarker);
   if (userAccuracyCircle) map.removeLayer(userAccuracyCircle);
 
@@ -247,7 +449,7 @@ function updateUserPositionOnMap(lat, lng) {
 }
 
 // =========================================================
-// 3. PETA & RENDER DATA LOKASI
+// 6. INISIALISASI PETA & RENDER KARTU LOKASI
 // =========================================================
 function initMapIfNeeded() {
   if (map) return;
@@ -264,23 +466,39 @@ function initMapIfNeeded() {
   L.control.layers({ "Peta Jalan (OSM)": osmLayer, "Citra Satelit": satelitLayer }).addTo(map);
   markersLayer = L.layerGroup().addTo(map);
   geofenceLayer = L.layerGroup().addTo(map);
+  gangPathsLayer = L.layerGroup().addTo(map);
 
   map.on('click', function(e) {
-    if (!isPickingLocation) return;
-    document.getElementById('fLat').value = e.latlng.lat.toFixed(6);
-    document.getElementById('fLng').value = e.latlng.lng.toFixed(6);
-    isPickingLocation = false;
-    document.getElementById('pickBanner').classList.add('hidden');
-    map.getContainer().style.cursor = '';
-    toggleAddModal(true);
+    // Mode 1: Ambil titik koordinat form lokasi
+    if (isPickingLocation) {
+      document.getElementById('fLat').value = e.latlng.lat.toFixed(6);
+      document.getElementById('fLng').value = e.latlng.lng.toFixed(6);
+      isPickingLocation = false;
+      document.getElementById('pickBanner').classList.add('hidden');
+      map.getContainer().style.cursor = '';
+      toggleAddModal(true);
+      return;
+    }
+
+    // Mode 2: Gambar garis jalur mikro gang
+    if (isDrawingPath) {
+      draftPathCoords.push([Number(e.latlng.lat.toFixed(6)), Number(e.latlng.lng.toFixed(6))]);
+      document.getElementById('pathPointCount').textContent = draftPathCoords.length;
+      if (draftPathPolyline) map.removeLayer(draftPathPolyline);
+      draftPathPolyline = L.polyline(draftPathCoords, { color: '#f97316', weight: 5, dashArray: '6, 6' }).addTo(map);
+    }
   });
+}
+
+async function fetchAllData() {
+  await Promise.all([fetchLocations(), fetchGangPaths(), fetchPassportStamps()]);
 }
 
 async function fetchLocations() {
   try {
     const res = await fetch(`/api/locations?role=${currentRole}`);
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Gagal memuat data');
+    if (!res.ok) throw new Error(data.error);
     allLocations = data;
     renderLocations();
     if (currentRole === 'admin') renderApprovalQueue();
@@ -299,10 +517,14 @@ function renderLocations() {
   geofenceLayer.clearLayers();
   listEl.innerHTML = '';
 
+  const stampedIds = new Set(userStamps.map(s => s.location_id));
   const approvedLocations = allLocations.filter(item => item.status === 'approved');
+
   const filtered = approvedLocations.filter(item => {
     const matchCat = cat === 'all' || item.category === cat;
-    const matchKey = item.name.toLowerCase().includes(keyword) || item.gang_address.toLowerCase().includes(keyword);
+    const matchKey = item.name.toLowerCase().includes(keyword) ||
+                     item.gang_address.toLowerCase().includes(keyword) ||
+                     (item.live_status || '').toLowerCase().includes(keyword);
     return matchCat && matchKey;
   });
 
@@ -314,39 +536,34 @@ function renderLocations() {
   filtered.forEach(loc => {
     const style = categoryStyle[loc.category] || categoryStyle.fasilitas;
     const cleanPhone = (loc.phone || '').replace(/[^0-9]/g, '');
-    const waText = encodeURIComponent(`Halo ${loc.name}, saya melihat informasi lokasi Anda di aplikasi Tour The Gang Ditotrunan.`);
+    const waText = encodeURIComponent(`Halo ${loc.name}, saya melihat info Anda di Tour The Gang Ditotrunan.`);
     const safeName = loc.name.replace(/'/g, "\\'");
     const safeStory = (loc.audio_story || loc.description || '').replace(/'/g, "\\'").replace(/\n/g, ' ');
+    const safeLive = (loc.live_status || '').replace(/'/g, "\\'");
+    const isStamped = stampedIds.has(loc.id);
 
-    // Lingkaran radius 30m di peta sebagai penanda zona audio pemandu
     L.circle([loc.latitude, loc.longitude], {
       radius: loc.trigger_radius || 30,
-      color: style.color,
-      fillColor: style.color,
-      fillOpacity: 0.08,
-      weight: 1,
-      dashArray: '4, 4'
+      color: style.color, fillColor: style.color, fillOpacity: 0.08, weight: 1, dashArray: '4, 4'
     }).addTo(geofenceLayer);
 
     const customIcon = L.divIcon({
       className: '',
       html: `<div class="custom-pin" style="background:${style.color};width:34px;height:34px;font-size:15px;">${style.icon}</div>`,
-      iconSize: [34, 34],
-      iconAnchor: [17, 17]
+      iconSize: [34, 34], iconAnchor: [17, 17]
     });
 
     const popupHtml = `
-      <div class="min-w-[210px] space-y-1.5">
+      <div class="min-w-[220px] space-y-1.5">
         <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-slate-100">${style.label}</span>
         <h3 class="font-bold text-sm text-slate-900">${loc.name}</h3>
         <p class="text-xs text-slate-600">${loc.gang_address}</p>
-        <button onclick="playAudioStory('${safeName}', '${safeStory}')"
-          class="w-full bg-amber-400 hover:bg-amber-300 text-slate-900 text-xs font-bold py-1.5 rounded mt-1">
-          🎧 Dengarkan Cerita Gang
-        </button>
-        <div class="pt-1 flex gap-1.5">
-          ${cleanPhone ? `<a href="https://wa.me/${cleanPhone}?text=${waText}" target="_blank" class="flex-1 text-center bg-emerald-600 text-white text-xs font-semibold py-1.5 rounded">WhatsApp</a>` : ''}
-          <a href="https://www.google.com/maps/dir/?api=1&destination=${loc.latitude},${loc.longitude}" target="_blank" class="px-2.5 bg-blue-600 text-white text-xs font-semibold py-1.5 rounded">Rute</a>
+        ${loc.live_status ? `<div class="text-[11px] bg-amber-100 text-amber-900 p-1.5 rounded font-medium">${loc.live_status}</div>` : ''}
+        <div class="grid grid-cols-2 gap-1 pt-1">
+          <button onclick="playAudioStory('${safeName}', '${safeStory}')" class="bg-amber-400 text-slate-900 text-xs font-bold py-1.5 rounded">🎧 Cerita</button>
+          <button onclick="checkInLocation(${loc.id}, '${safeName}', ${loc.latitude}, ${loc.longitude})" class="bg-indigo-600 text-white text-xs font-bold py-1.5 rounded">
+            ${isStamped ? '✅ Tercap' : '🛂 Cap GPS'}
+          </button>
         </div>
       </div>
     `;
@@ -359,13 +576,15 @@ function renderLocations() {
       <div class="flex justify-between items-start gap-2 cursor-pointer" onclick="focusLocation(${loc.latitude}, ${loc.longitude})">
         <div>
           <span class="text-[10px] font-bold px-2 py-0.5 rounded-full text-white" style="background:${style.color}">${style.icon} ${style.label}</span>
-          ${loc.pending_edit ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 ml-1">⏳ Review Edit</span>` : ''}
+          ${isStamped ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 ml-1">✅ Tercap</span>` : ''}
           <h3 class="font-bold text-sm text-slate-900 mt-1">${loc.name}</h3>
           <p class="text-xs text-slate-500">${loc.gang_address}</p>
         </div>
         <div class="flex gap-1">
           <button type="button" onclick="event.stopPropagation(); playAudioStory('${safeName}', '${safeStory}')"
             class="text-[11px] bg-amber-400 hover:bg-amber-300 px-2 py-1 rounded font-bold text-slate-900" title="Putar Audio Pemandu">🎧</button>
+          <button type="button" onclick="event.stopPropagation(); promptLiveStatus(${loc.id}, '${safeLive}')"
+            class="text-[11px] bg-rose-100 hover:bg-rose-200 px-2 py-1 rounded text-rose-800" title="Update Live Status Gang">📢</button>
           <button type="button" onclick="event.stopPropagation(); openEditModal(${loc.id})"
             class="text-[11px] bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded text-slate-700" title="Edit">✏️</button>
           ${currentRole === 'admin' ? `
@@ -374,17 +593,36 @@ function renderLocations() {
           ` : ''}
         </div>
       </div>
+
+      <!-- Banner Live Status Real-Time -->
+      ${loc.live_status ? `
+        <div class="bg-amber-50 border border-amber-300 text-amber-950 text-xs px-2.5 py-1.5 rounded-lg flex items-center justify-between gap-2">
+          <span>${loc.live_status}</span>
+          <span class="text-[10px] font-bold uppercase text-amber-700 shrink-0">LIVE</span>
+        </div>
+      ` : ''}
+
       <p class="text-xs text-slate-600">${loc.description || ''}</p>
-      <div class="flex items-center justify-between text-[11px] text-slate-400">
+
+      <!-- Info Akses Mikro Gang -->
+      <div class="text-[11px] text-slate-500 bg-slate-50 px-2.5 py-1 rounded border flex justify-between">
+        <span>🛵 ${loc.access_note || 'Akses motor & pejalan kaki'}</span>
         <span>🕒 ${loc.open_hours || '-'}</span>
-        <span class="font-mono">${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}</span>
       </div>
-      <div class="flex gap-2 pt-1">
+
+      <!-- Baris Tombol Aksi + Check-in Paspor -->
+      <div class="flex flex-wrap gap-1.5 pt-1">
+        <button onclick="checkInLocation(${loc.id}, '${safeName}', ${loc.latitude}, ${loc.longitude})"
+          class="${isStamped ? 'bg-indigo-100 text-indigo-800' : 'bg-indigo-600 hover:bg-indigo-500 text-white'} text-xs font-bold px-3 py-1.5 rounded-lg">
+          ${isStamped ? '✅ Tercap' : '🛂 Check-in GPS'}
+        </button>
+
         ${cleanPhone ? `
-          <a href="https://wa.me/${cleanPhone}?text=${waText}" target="_blank" class="flex-1 text-center bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 rounded-lg">💬 WhatsApp</a>
-          <a href="tel:+${cleanPhone}" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-lg">📞 Telp</a>
-        ` : `<span class="flex-1 text-center text-xs text-slate-400 py-1.5 bg-slate-50 rounded-lg">Kontak belum tersedia</span>`}
-        <a href="https://www.google.com/maps/dir/?api=1&destination=${loc.latitude},${loc.longitude}" target="_blank" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold px-3 py-1.5 rounded-lg">🧭 Maps</a>
+          <a href="https://wa.me/${cleanPhone}?text=${waText}" target="_blank" class="flex-1 text-center bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold py-1.5 rounded-lg">💬 WA</a>
+          <a href="tel:+${cleanPhone}" class="bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-2.5 py-1.5 rounded-lg">📞</a>
+        ` : ''}
+
+        <a href="https://www.google.com/maps/dir/?api=1&destination=${loc.latitude},${loc.longitude}" target="_blank" class="bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold px-2.5 py-1.5 rounded-lg">🧭 Maps</a>
       </div>
     `;
     listEl.appendChild(card);
@@ -392,7 +630,7 @@ function renderLocations() {
 }
 
 // =========================================================
-// 4. PANEL PERSETUJUAN ADMIN & FORM MODAL
+// 7. MODERASI ADMIN & MODAL FORM
 // =========================================================
 function renderApprovalQueue() {
   const queueItems = allLocations.filter(l => l.status === 'pending' || l.pending_edit !== null);
@@ -416,15 +654,11 @@ function renderApprovalQueue() {
           <span class="text-[11px] text-slate-500">Pengusul: <b>${item.submitted_by || 'Kontributor'}</b></span>
         </div>
         <h4 class="font-bold text-sm text-slate-900">${preview.name}</h4>
-        <p class="text-xs text-slate-600">${preview.gang_address} • <span class="font-mono">${preview.latitude}, ${preview.longitude}</span></p>
-        <p class="text-xs text-emerald-800 bg-emerald-50 p-2 rounded">🎧 <b>Naskah Audio:</b> "${preview.audio_story || '-'}"</p>
+        <p class="text-xs text-slate-600">${preview.gang_address} • ${preview.access_note || ''}</p>
+        <p class="text-xs text-emerald-800 bg-emerald-50 p-2 rounded">🎧 <b>Audio:</b> "${preview.audio_story || '-'}"</p>
         <div class="flex gap-2 pt-2">
-          <button onclick="processApproval(${item.id}, 'approve')" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold py-2 rounded-lg">
-            ✅ Setujui &amp; Tayangkan
-          </button>
-          <button onclick="processApproval(${item.id}, 'reject')" class="flex-1 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold py-2 rounded-lg">
-            ❌ Tolak Usulan
-          </button>
+          <button onclick="processApproval(${item.id}, 'approve')" class="flex-1 bg-emerald-600 text-white text-xs font-bold py-2 rounded-lg">✅ Setujui</button>
+          <button onclick="processApproval(${item.id}, 'reject')" class="flex-1 bg-rose-600 text-white text-xs font-bold py-2 rounded-lg">❌ Tolak</button>
         </div>
       </div>
     `;
@@ -432,19 +666,14 @@ function renderApprovalQueue() {
 }
 
 async function processApproval(id, action) {
-  try {
-    const res = await fetch('/api/locations', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, action, role: currentRole })
-    });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.error);
-    alert(result.message);
-    fetchLocations();
-  } catch (err) {
-    alert('Gagal memproses: ' + err.message);
-  }
+  const res = await fetch('/api/locations', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, action, role: currentRole })
+  });
+  const result = await res.json();
+  alert(result.message || result.error);
+  fetchLocations();
 }
 
 function toggleApprovalModal(show) {
@@ -470,6 +699,8 @@ function openEditModal(id) {
   document.getElementById('fLat').value = loc.latitude;
   document.getElementById('fLng').value = loc.longitude;
   document.getElementById('fHours').value = loc.open_hours || '';
+  document.getElementById('fAccessNote').value = loc.access_note || '';
+  document.getElementById('fLiveStatus').value = loc.live_status || '';
   document.getElementById('fDesc').value = loc.description || '';
   document.getElementById('fAudioStory').value = loc.audio_story || '';
 
@@ -497,6 +728,8 @@ async function saveLocation(e) {
     longitude: document.getElementById('fLng').value,
     phone: document.getElementById('fPhone').value,
     open_hours: document.getElementById('fHours').value,
+    access_note: document.getElementById('fAccessNote').value,
+    live_status: document.getElementById('fLiveStatus').value,
     description: document.getElementById('fDesc').value,
     audio_story: document.getElementById('fAudioStory').value
   };
@@ -508,7 +741,7 @@ async function saveLocation(e) {
       body: JSON.stringify(payload)
     });
     const result = await res.json();
-    if (!res.ok) throw new Error(result.error || 'Gagal menyimpan');
+    if (!res.ok) throw new Error(result.error);
 
     alert(result.message);
     document.getElementById('addForm').reset();
@@ -519,31 +752,26 @@ async function saveLocation(e) {
     alert('Gagal: ' + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Kirim Data';
+    btn.textContent = 'Simpan Data';
   }
 }
 
 async function deleteLocation(id, name) {
-  if (!confirm(`Yakin ingin menghapus titik "${name}" secara permanen?`)) return;
-  try {
-    const res = await fetch(`/api/locations?id=${id}&role=${currentRole}`, { method: 'DELETE' });
-    const result = await res.json();
-    if (!res.ok) throw new Error(result.error);
-    fetchLocations();
-  } catch (err) {
-    alert('Gagal menghapus: ' + err.message);
-  }
+  if (!confirm(`Hapus permanen titik "${name}"?`)) return;
+  const res = await fetch(`/api/locations?id=${id}&role=${currentRole}`, { method: 'DELETE' });
+  const result = await res.json();
+  if (!res.ok) return alert(result.error);
+  fetchLocations();
 }
 
 function focusLocation(lat, lng) { map.flyTo([lat, lng], 18); }
 
 function locateUser() {
-  if (!navigator.geolocation) return alert('Browser Anda tidak mendukung GPS.');
+  if (!navigator.geolocation) return alert('Browser tidak mendukung GPS.');
   navigator.geolocation.getCurrentPosition(pos => {
-    const { latitude, longitude } = pos.coords;
-    updateUserPositionOnMap(latitude, longitude);
-    map.flyTo([latitude, longitude], 17);
-  }, () => alert('Gagal mendapatkan lokasi GPS. Pastikan izin lokasi diaktifkan.'), { enableHighAccuracy: true });
+    updateUserPositionOnMap(pos.coords.latitude, pos.coords.longitude);
+    map.flyTo([pos.coords.latitude, pos.coords.longitude], 17);
+  }, () => alert('Gagal membaca GPS. Pastikan izin lokasi aktif.'), { enableHighAccuracy: true });
 }
 
 function toggleTourRoute() {

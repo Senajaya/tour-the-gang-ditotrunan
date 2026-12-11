@@ -39,43 +39,48 @@
       </button>
     </nav>
 
-    <div class="max-w-4xl mx-auto px-6 py-12 text-center space-y-6">
+    <div class="max-w-5xl mx-auto px-6 py-10 text-center space-y-6">
       <span class="inline-block bg-emerald-700/70 border border-emerald-500/50 text-emerald-100 text-xs font-semibold px-4 py-1.5 rounded-full">
         Kelurahan Ditotrunan • Kabupaten Lumajang
       </span>
       <h1 class="text-4xl md:text-6xl font-extrabold leading-tight">
-        Jelajahi Setiap Sudut &amp; Cerita Gang <span class="text-amber-400">Ditotrunan</span>
+        Lebih Dari Sekadar Peta: <span class="text-amber-400">Hidupkan Cerita Gang Ditotrunan</span>
       </h1>
       <p class="text-emerald-100 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
-        Peta interaktif dengan <b>Audio Pemandu Otomatis</b> yang menceritakan sejarah gang dan rekomendasi UMKM lokal saat Anda melangkah mendekati lokasi.
+        Dilengkapi <b>Audio Pemandu Otomatis</b>, <b>Paspor Cap Kunjungan UMKM</b>, <b>Peta Jalur Mikro Gang Sempit</b>, dan <b>Kabar Live Tingkat RT</b>.
       </p>
 
-      <div class="pt-4 flex flex-col sm:flex-row gap-4 justify-center">
+      <div class="pt-3">
         <button onclick="showView('loginView')" class="bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-base px-8 py-4 rounded-xl shadow-xl transition">
-          Mulai Jelajah &amp; Berkontribusi
+          Mulai Jelajah &amp; Kumpulkan Cap Paspor
         </button>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-10 text-left">
-        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-8 text-left">
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-4 rounded-2xl">
           <div class="text-2xl mb-2">🎧</div>
-          <h3 class="font-bold text-base">Audio Pemandu Otomatis</h3>
-          <p class="text-xs text-emerald-100 mt-1">Narasi suara otomatis menyala saat Anda berada dalam radius 30 meter dari titik lokasi.</p>
+          <h3 class="font-bold text-sm">Audio Pemandu Otomatis</h3>
+          <p class="text-xs text-emerald-100 mt-1">Narasi suara otomatis berbunyi dalam radius 30m dari titik lokasi.</p>
         </div>
-        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
-          <div class="text-2xl mb-2">💬</div>
-          <h3 class="font-bold text-base">Kontak Langsung Warga</h3>
-          <p class="text-xs text-emerald-100 mt-1">Terhubung langsung ke WhatsApp maupun telepon pengelola UMKM dan layanan warga.</p>
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-4 rounded-2xl">
+          <div class="text-2xl mb-2">🛂</div>
+          <h3 class="font-bold text-sm">Paspor Digital &amp; Voucher</h3>
+          <p class="text-xs text-emerald-100 mt-1">Check-in GPS di 5 titik gang untuk meraih Lencana &amp; Voucher UMKM.</p>
         </div>
-        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
-          <div class="text-2xl mb-2">🛡️</div>
-          <h3 class="font-bold text-base">Pemetaan Kolaboratif</h3>
-          <p class="text-xs text-emerald-100 mt-1">Kontributor dapat mengusulkan titik baru dan cerita audio dengan verifikasi Admin.</p>
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-4 rounded-2xl">
+          <div class="text-2xl mb-2">🛵</div>
+          <h3 class="font-bold text-sm">Navigasi Mikro Gang</h3>
+          <p class="text-xs text-emerald-100 mt-1">Info jalur khusus pejalan kaki/motor, jam portal, dan jalan buntu.</p>
+        </div>
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-4 rounded-2xl">
+          <div class="text-2xl mb-2">📢</div>
+          <h3 class="font-bold text-sm">Live Status Tingkat Gang</h3>
+          <p class="text-xs text-emerald-100 mt-1">Info real-time masakan UMKM matang atau pengumuman kegiatan RT.</p>
         </div>
       </div>
     </div>
 
-    <footer class="text-center text-xs text-emerald-200/70 py-6 border-t border-white/10">
+    <footer class="text-center text-xs text-emerald-200/70 py-5 border-t border-white/10">
       &copy; 2026 Tour The Gang — Kelurahan Ditotrunan, Lumajang
     </footer>
   </section>
@@ -94,23 +99,22 @@
 
       <div>
         <h2 id="authTitle" class="text-2xl font-bold text-slate-900">Masuk ke Tour The Gang</h2>
-        <p id="authSubtitle" class="text-xs text-slate-500 mt-1">Gunakan akun Admin atau Kontributor untuk mengakses peta Ditotrunan.</p>
+        <p class="text-xs text-slate-500 mt-1">Gunakan akun Admin atau Kontributor untuk mengakses peta Ditotrunan.</p>
       </div>
 
       <form id="authForm" onsubmit="handleAuth(event)" class="space-y-4 text-sm">
         <div id="nameField" class="hidden">
           <label class="block font-medium mb-1">Nama Lengkap</label>
-          <input type="text" id="authName" placeholder="Nama warga / pengurus" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-emerald-600" />
+          <input type="text" id="authName" placeholder="Nama warga / pengunjung" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5" />
         </div>
         <div>
           <label class="block font-medium mb-1">Email</label>
-          <input type="email" id="authEmail" required placeholder="nama@email.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-emerald-600" />
+          <input type="email" id="authEmail" required placeholder="nama@email.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5" />
         </div>
         <div>
           <label class="block font-medium mb-1">Password</label>
-          <input type="password" id="authPassword" required minlength="6" placeholder="Minimal 6 karakter" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-emerald-600" />
+          <input type="password" id="authPassword" required minlength="6" placeholder="Minimal 6 karakter" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5" />
         </div>
-
         <button type="submit" id="authSubmitBtn" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow transition">
           Masuk Sekarang
         </button>
@@ -126,69 +130,76 @@
   </section>
 
   <!-- =========================================================
-       VIEW 3: APLIKASI UTAMA (PETA & AUDIO PEMANDU)
+       VIEW 3: APLIKASI UTAMA
   ========================================================== -->
   <section id="appView" class="hidden h-screen flex flex-col overflow-hidden">
     <!-- Header -->
-    <header class="bg-emerald-700 text-white px-4 py-3 shadow-md flex flex-wrap items-center justify-between gap-2 z-20">
-      <div class="flex items-center gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-lg font-bold leading-tight">Tour The Gang</h1>
-            <span id="roleBadge" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-400 text-slate-900">
-              KONTRIBUTOR
-            </span>
-          </div>
-          <p id="userEmailDisplay" class="text-[11px] text-emerald-100">Ditotrunan, Lumajang</p>
+    <header class="bg-emerald-700 text-white px-4 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-2 z-20">
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="text-base md:text-lg font-bold leading-tight">Tour The Gang</h1>
+          <span id="roleBadge" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-400 text-slate-900">
+            KONTRIBUTOR
+          </span>
         </div>
+        <p id="userEmailDisplay" class="text-[11px] text-emerald-100">Ditotrunan, Lumajang</p>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <!-- Tombol Audio Pemandu Otomatis (Geofence 30m) -->
-        <button id="audioGuideToggle" onclick="toggleAudioGuide()" class="bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-bold px-3 py-2 rounded-lg border border-amber-400/50 flex items-center gap-1.5">
-          🎧 Pemandu Otomatis: <span id="guideStatusText">OFF</span>
+      <div class="flex flex-wrap items-center gap-1.5">
+        <!-- Paspor Digital Warga -->
+        <button onclick="togglePassportModal(true)" class="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow flex items-center gap-1">
+          🛂 Paspor (<span id="stampCountBadge">0</span>/5)
         </button>
 
-        <!-- Tombol Antrean Persetujuan (Admin) -->
-        <button id="adminQueueBtn" onclick="toggleApprovalModal(true)" class="hidden bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow flex items-center gap-1.5">
-          🔔 Persetujuan (<span id="pendingCount">0</span>)
+        <!-- Pemandu Audio Otomatis -->
+        <button id="audioGuideToggle" onclick="toggleAudioGuide()" class="bg-slate-900 hover:bg-slate-800 text-amber-300 text-xs font-bold px-3 py-2 rounded-lg border border-amber-400/50">
+          🎧 Pemandu: <span id="guideStatusText">OFF</span>
         </button>
 
-        <button onclick="locateUser()" class="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-400">
-          📍 Posisi Saya
+        <!-- Panel Persetujuan Admin -->
+        <button id="adminQueueBtn" onclick="toggleApprovalModal(true)" class="hidden bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow">
+          🔔 (<span id="pendingCount">0</span>)
+        </button>
+
+        <button onclick="locateUser()" class="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-2.5 py-2 rounded-lg border border-emerald-400" title="Cek Posisi GPS">
+          📍 GPS
         </button>
         <button onclick="openCreateModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold px-3 py-2 rounded-lg shadow">
-          + Titik Baru
+          + Titik
         </button>
-        <button onclick="logoutUser()" class="bg-emerald-900 hover:bg-emerald-950 text-emerald-100 text-xs font-semibold px-3 py-2 rounded-lg">
+        <button onclick="logoutUser()" class="bg-emerald-900 hover:bg-emerald-950 text-emerald-100 text-xs font-semibold px-2.5 py-2 rounded-lg">
           Keluar
         </button>
       </div>
     </header>
 
-    <!-- Filter & Pencarian -->
-    <div class="bg-white border-b px-4 py-2.5 flex flex-wrap gap-2 items-center z-10">
-      <input id="searchInput" type="text" placeholder="Cari nama tempat atau gang..."
+    <!-- Filter & Alat Mikro-Navigasi -->
+    <div class="bg-white border-b px-4 py-2 flex flex-wrap gap-2 items-center z-10">
+      <input id="searchInput" type="text" placeholder="Cari tempat, gang, atau live status..."
         oninput="renderLocations()"
-        class="flex-1 min-w-[180px] text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-600" />
+        class="flex-1 min-w-[160px] text-xs md:text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-600" />
       <select id="categoryFilter" onchange="renderLocations()"
-        class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
+        class="text-xs md:text-sm border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white">
         <option value="all">Semua Kategori</option>
         <option value="layanan">🏛️ Layanan Publik</option>
         <option value="kuliner">🍜 Kuliner & UMKM</option>
-        <option value="kesehatan">🏥 Kesehatan & Darurat</option>
+        <option value="kesehatan">🏥 Kesehatan</option>
         <option value="fasilitas">🕌 Fasilitas Umum</option>
       </select>
       <button id="tourBtn" onclick="toggleTourRoute()"
-        class="text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-700 text-emerald-700 hover:bg-emerald-50">
-        🗺️ Tampilkan Rute Tur
+        class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-emerald-700 text-emerald-700 hover:bg-emerald-50">
+        🗺️ Rute Tur
+      </button>
+      <button id="drawPathBtn" onclick="startDrawGangPath()"
+        class="text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-orange-600 text-orange-700 hover:bg-orange-50">
+        🛵 Gambar Jalur Gang
       </button>
     </div>
 
     <!-- Konten Utama -->
     <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
-      <aside id="locationList" class="w-full md:w-96 bg-white border-r overflow-y-auto p-3 space-y-3 h-1/2 md:h-full order-2 md:order-1">
-        <p class="text-sm text-slate-400 text-center py-6">Memuat titik koordinat Ditotrunan...</p>
+      <aside id="locationList" class="w-full md:w-[410px] bg-white border-r overflow-y-auto p-3 space-y-3 h-1/2 md:h-full order-2 md:order-1">
+        <p class="text-sm text-slate-400 text-center py-6">Memuat data Ditotrunan...</p>
       </aside>
 
       <section class="flex-1 relative h-1/2 md:h-full order-1 md:order-2">
@@ -199,18 +210,29 @@
           Klik titik lokasi di peta untuk mengambil koordinat...
         </div>
 
-        <!-- Floating Player Audio Pemandu Wisata -->
-        <div id="audioPlayerBar" class="hidden absolute bottom-4 left-4 right-4 md:left-auto md:right-4 md:w-96 z-[1000] bg-slate-900/95 backdrop-blur text-white p-4 rounded-2xl shadow-2xl border border-emerald-500/40 space-y-2">
+        <!-- Banner Gambar Jalur Mikro Gang -->
+        <div id="drawPathBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] bg-orange-900 text-white text-xs px-4 py-2.5 rounded-2xl shadow-xl flex items-center gap-3">
+          <span>🛵 Klik berurutan sepanjang jalur gang (<b id="pathPointCount">0</b> titik)</span>
+          <button onclick="finishDrawGangPath()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold px-2.5 py-1 rounded-lg">Selesai</button>
+          <button onclick="cancelDrawGangPath()" class="bg-slate-700 hover:bg-slate-600 px-2 py-1 rounded-lg">Batal</button>
+        </div>
+
+        <!-- Legenda Jalur Mikro di Peta -->
+        <div class="hidden sm:block absolute bottom-4 left-4 z-[900] bg-white/95 backdrop-blur px-3 py-2 rounded-xl shadow border text-[11px] space-y-1">
+          <div class="font-bold text-slate-700">Legenda Jalur Mikro Gang:</div>
+          <div class="flex items-center gap-2"><span class="w-5 h-1 bg-emerald-600 inline-block"></span> Pejalan Kaki / Sepeda</div>
+          <div class="flex items-center gap-2"><span class="w-5 h-1 bg-orange-500 inline-block"></span> Muat Motor / Gang Sempit</div>
+          <div class="flex items-center gap-2"><span class="w-5 h-1 bg-rose-600 inline-block border-b border-dashed"></span> Ada Portal / Jam Tutup</div>
+        </div>
+
+        <!-- Floating Audio Player -->
+        <div id="audioPlayerBar" class="hidden absolute bottom-4 right-4 left-4 md:left-auto md:w-96 z-[1000] bg-slate-900/95 backdrop-blur text-white p-4 rounded-2xl shadow-2xl border border-emerald-500/40 space-y-2">
           <div class="flex justify-between items-start gap-2">
             <div>
-              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                🔊 PEMANDU AUDIO AKTIF
-              </span>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400">🔊 PEMANDU AUDIO AKTIF</span>
               <h4 id="audioTitle" class="font-bold text-sm text-white mt-0.5">Nama Lokasi</h4>
             </div>
-            <button onclick="stopAudioStory()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-2.5 py-1 rounded-lg">
-              ⏹ Stop
-            </button>
+            <button onclick="stopAudioStory()" class="bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-2.5 py-1 rounded-lg">⏹ Stop</button>
           </div>
           <p id="audioSubtitle" class="text-xs text-slate-300 leading-relaxed max-h-20 overflow-y-auto"></p>
         </div>
@@ -219,7 +241,7 @@
   </section>
 
   <!-- =========================================================
-       MODAL 1: TAMBAH / EDIT TITIK LOKASI + NASKAH AUDIO
+       MODAL 1: TAMBAH / EDIT LOKASI + LIVE STATUS + AKSES MIKRO
   ========================================================== -->
   <div id="addModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
     <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
@@ -228,15 +250,15 @@
         <button onclick="toggleAddModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
       </div>
 
-      <p id="contributorNotice" class="hidden text-[11px] bg-amber-50 text-amber-800 border border-amber-200 p-2.5 rounded-lg">
-        ℹ️ Sebagai <b>Kontributor</b>, usulan titik dan cerita audio Anda akan diverifikasi <b>Admin</b> sebelum tayang.
+      <p id="contributorNotice" class="hidden text-[11px] bg-amber-50 text-amber-800 border border-amber-200 p-2 rounded-lg">
+        ℹ️ Sebagai <b>Kontributor</b>, data baru/edit diverifikasi <b>Admin</b> sebelum tayang.
       </p>
 
-      <form id="addForm" onsubmit="saveLocation(event)" class="space-y-3 text-sm">
+      <form id="addForm" onsubmit="saveLocation(event)" class="space-y-2.5 text-sm">
         <input type="hidden" id="fId" />
         <div>
           <label class="block font-medium mb-1">Nama Tempat / Usaha *</label>
-          <input type="text" id="fName" required placeholder="Contoh: Warung Kopi Gang 3" class="w-full border rounded-lg px-3 py-2" />
+          <input type="text" id="fName" required placeholder="Contoh: Warung Kue Lupis Bu Siti" class="w-full border rounded-lg px-3 py-2" />
         </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
@@ -260,42 +282,134 @@
         <div>
           <div class="flex justify-between items-center mb-1">
             <label class="font-medium">Koordinat (Lat, Lng) *</label>
-            <button type="button" onclick="startMapPick()" class="text-xs text-emerald-700 font-semibold underline">
-              🎯 Pilih dari Peta
-            </button>
+            <button type="button" onclick="startMapPick()" class="text-xs text-emerald-700 font-semibold underline">🎯 Pilih dari Peta</button>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <input type="number" step="any" id="fLat" required placeholder="-8.1335" class="w-full border rounded-lg px-3 py-2" />
             <input type="number" step="any" id="fLng" required placeholder="113.2248" class="w-full border rounded-lg px-3 py-2" />
           </div>
         </div>
-        <div>
-          <label class="block font-medium mb-1">Jam Buka &amp; Deskripsi Singkat</label>
-          <input type="text" id="fHours" value="08.00 - 17.00 WIB" class="w-full border rounded-lg px-3 py-2 mb-2" />
-          <textarea id="fDesc" rows="2" placeholder="Info singkat layanan/produk..." class="w-full border rounded-lg px-3 py-2"></textarea>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-medium mb-1">Jam Buka</label>
+            <input type="text" id="fHours" value="08.00 - 17.00 WIB" class="w-full border rounded-lg px-3 py-2" />
+          </div>
+          <div>
+            <label class="block font-medium mb-1">Info Akses Gang</label>
+            <input type="text" id="fAccessNote" value="Muat motor & pejalan kaki" class="w-full border rounded-lg px-3 py-2" />
+          </div>
         </div>
-        <div class="bg-emerald-50/70 border border-emerald-200 p-3 rounded-xl">
-          <label class="block font-bold text-emerald-900 text-xs mb-1">🎧 Naskah Cerita Pemandu Audio (Dibacakan Otomatis)</label>
-          <textarea id="fAudioStory" rows="3" placeholder="Contoh: Selamat datang di Gang Melati. Gang ini terkenal dengan pengrajin kue tradisional sejak tahun 1980..." class="w-full border border-emerald-300 rounded-lg px-3 py-2 text-xs bg-white"></textarea>
+        <div>
+          <label class="block font-medium mb-1">📢 Live Status Saat Ini (Opsional)</label>
+          <input type="text" id="fLiveStatus" placeholder="Contoh: Kue lupis baru matang hangat!" class="w-full border border-amber-300 bg-amber-50/50 rounded-lg px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Deskripsi Singkat</label>
+          <textarea id="fDesc" rows="2" placeholder="Info layanan atau menu..." class="w-full border rounded-lg px-3 py-2"></textarea>
+        </div>
+        <div class="bg-emerald-50/70 border border-emerald-200 p-2.5 rounded-xl">
+          <label class="block font-bold text-emerald-900 text-xs mb-1">🎧 Naskah Cerita Pemandu Audio</label>
+          <textarea id="fAudioStory" rows="2" placeholder="Cerita yang dibacakan otomatis saat pengunjung mendekat..." class="w-full border border-emerald-300 rounded-lg px-3 py-2 text-xs bg-white"></textarea>
         </div>
         <button type="submit" id="submitBtn" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg">
-          Kirim Data
+          Simpan Data
         </button>
       </form>
     </div>
   </div>
 
   <!-- =========================================================
-       MODAL 2: PANEL PERSETUJUAN KHUSUS ADMIN
+       MODAL 2: PASPOR DIGITAL WARGA & VOUCHER UMKM
+  ========================================================== -->
+  <div id="passportModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4 max-h-[88vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-3">
+        <div>
+          <h2 class="font-bold text-lg text-indigo-950">🛂 Paspor Jelajah Ditotrunan</h2>
+          <p class="text-xs text-slate-500">Kumpulkan 5 cap lokasi (GPS &lt; 30m) untuk membuka hadiah!</p>
+        </div>
+        <button onclick="togglePassportModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
+      <!-- Progress Bar Cap -->
+      <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4 space-y-2">
+        <div class="flex justify-between text-xs font-bold text-indigo-900">
+          <span>Koleksi Cap Gang Anda</span>
+          <span id="passportProgressText">0 / 5 Cap</span>
+        </div>
+        <div class="w-full bg-indigo-200 rounded-full h-3 overflow-hidden">
+          <div id="passportProgressBar" class="bg-indigo-600 h-3 rounded-full transition-all" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Lencana & Voucher Hadiah (Terbuka jika >= 5 cap) -->
+      <div id="rewardCard" class="hidden bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 p-4 rounded-xl shadow-lg space-y-1.5">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🏅</span>
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider">LENCANA RESMI TERBUKA</div>
+            <h3 class="font-extrabold text-sm">Warga Kehormatan Ditotrunan</h3>
+          </div>
+        </div>
+        <p class="text-xs font-medium bg-white/80 p-2 rounded-lg">
+          🎁 <b>Voucher Diskon 10% UMKM Ditotrunan</b> (Kode: <span class="font-mono font-bold">DITO-JELAJAH</span>). Tunjukkan kartu ini ke pelaku UMKM terdaftar!
+        </p>
+      </div>
+
+      <!-- Daftar Cap yang Sudah Dikumpulkan -->
+      <div>
+        <h3 class="font-bold text-xs uppercase text-slate-500 mb-2">Riwayat Cap Kunjungan Anda:</h3>
+        <div id="stampHistoryList" class="space-y-2 text-xs">
+          <p class="text-slate-400 text-center py-4">Belum ada cap paspor. Datangi titik lokasi dan tekan tombol Check-in!</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 3: SIMPAN JALUR MIKRO GANG BARU
+  ========================================================== -->
+  <div id="pathModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h2 class="font-bold text-base">Simpan Jalur Khusus Gang</h2>
+        <button onclick="document.getElementById('pathModal').classList.add('hidden')" class="text-slate-400 font-bold">✕</button>
+      </div>
+      <form onsubmit="saveGangPath(event)" class="space-y-3 text-sm">
+        <div>
+          <label class="block font-medium mb-1">Nama Jalur / Gang *</label>
+          <input type="text" id="pName" required placeholder="Contoh: Gang Sempit RT 04 (Tembus Jl. Panjaitan)" class="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Jenis Akses Jalur *</label>
+          <select id="pType" class="w-full border rounded-lg px-3 py-2 bg-white">
+            <option value="jalan_kaki">🚶 Khusus Pejalan Kaki / Sepeda</option>
+            <option value="motor">🛵 Muat Motor / Gang Sempit (Non-Mobil)</option>
+            <option value="portal">🚧 Jalur Berportal / Jam Tutup Malam</option>
+          </select>
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Catatan Kondisi &amp; Jam Portal</label>
+          <input type="text" id="pNote" placeholder="Contoh: Portal ditutup jam 22.00 WIB, ada Poskamling aktif" class="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <button type="submit" class="w-full bg-orange-600 hover:bg-orange-500 text-white font-bold py-2.5 rounded-lg">
+          Simpan Jalur ke Peta
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 4: PANEL PERSETUJUAN ADMIN
   ========================================================== -->
   <div id="approvalModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
     <div class="bg-white rounded-xl max-w-2xl w-full p-5 shadow-xl space-y-4 max-h-[85vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b pb-3">
         <div>
-          <h2 class="font-bold text-base text-slate-900">Panel Persetujuan Perubahan (Admin)</h2>
-          <p class="text-xs text-slate-500">Tinjau usulan titik lokasi baru maupun perubahan data dari kontributor.</p>
+          <h2 class="font-bold text-base">Panel Persetujuan Perubahan (Admin)</h2>
+          <p class="text-xs text-slate-500">Tinjau usulan titik lokasi baru maupun perubahan data.</p>
         </div>
-        <button onclick="toggleApprovalModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+        <button onclick="toggleApprovalModal(false)" class="text-slate-400 font-bold">✕</button>
       </div>
       <div id="pendingList" class="space-y-3"></div>
     </div>
