@@ -7,6 +7,8 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Supabase Auth Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     #map { height: 100%; width: 100%; z-index: 1; }
     .custom-pin {
@@ -16,62 +18,194 @@
     }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+<body class="bg-slate-50 text-slate-800">
 
-  <header class="bg-emerald-700 text-white px-4 py-3 shadow-md flex items-center justify-between z-20">
-    <div>
-      <h1 class="text-lg font-bold leading-tight">Tour The Gang</h1>
-      <p class="text-xs text-emerald-100">Jelajah Wilayah & Direktori Kontak Ditotrunan</p>
-    </div>
-    <div class="flex gap-2">
-      <button onclick="locateUser()" class="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-400">
-        📍 Posisi Saya
-      </button>
-      <button onclick="toggleAddModal(true)" class="bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold px-3 py-2 rounded-lg shadow">
-        + Titik Baru
-      </button>
-    </div>
-  </header>
-
-  <div class="bg-white border-b px-4 py-2.5 flex flex-wrap gap-2 items-center z-10">
-    <input id="searchInput" type="text" placeholder="Cari nama tempat atau gang..."
-      oninput="renderLocations()"
-      class="flex-1 min-w-[180px] text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-600" />
-    <select id="categoryFilter" onchange="renderLocations()"
-      class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
-      <option value="all">Semua Kategori</option>
-      <option value="layanan">🏛️ Layanan Publik</option>
-      <option value="kuliner">🍜 Kuliner & UMKM</option>
-      <option value="kesehatan">🏥 Kesehatan & Darurat</option>
-      <option value="fasilitas">🕌 Fasilitas Umum</option>
-    </select>
-    <button id="tourBtn" onclick="toggleTourRoute()"
-      class="text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-700 text-emerald-700 hover:bg-emerald-50">
-      🗺️ Tampilkan Rute Tur
-    </button>
-  </div>
-
-  <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
-    <aside id="locationList" class="w-full md:w-96 bg-white border-r overflow-y-auto p-3 space-y-3 h-1/2 md:h-full order-2 md:order-1">
-      <p class="text-sm text-slate-400 text-center py-6">Memuat titik koordinat Ditotrunan...</p>
-    </aside>
-
-    <section class="flex-1 relative h-1/2 md:h-full order-1 md:order-2">
-      <div id="map"></div>
-      <div id="pickBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg">
-        Klik titik lokasi di peta untuk mengambil koordinat...
+  <!-- =========================================================
+       VIEW 1: LANDING PAGE
+  ========================================================== -->
+  <section id="landingView" class="min-h-screen flex flex-col justify-between bg-gradient-to-br from-emerald-900 via-emerald-800 to-teal-900 text-white">
+    <nav class="max-w-6xl mx-auto w-full px-6 py-5 flex justify-between items-center">
+      <div class="flex items-center gap-2">
+        <span class="text-2xl">🗺️</span>
+        <span class="font-bold text-lg tracking-wide">Tour The Gang</span>
       </div>
-    </section>
-  </main>
+      <button onclick="showView('loginView')" class="bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-sm px-5 py-2.5 rounded-full shadow-lg transition">
+        Masuk / Login →
+      </button>
+    </nav>
 
+    <div class="max-w-4xl mx-auto px-6 py-12 text-center space-y-6">
+      <span class="inline-block bg-emerald-700/70 border border-emerald-500/50 text-emerald-100 text-xs font-semibold px-4 py-1.5 rounded-full">
+        Kelurahan Ditotrunan • Kabupaten Lumajang
+      </span>
+      <h1 class="text-4xl md:text-6xl font-extrabold leading-tight">
+        Jelajahi Setiap Sudut &amp; Potensi Gang <span class="text-amber-400">Ditotrunan</span>
+      </h1>
+      <p class="text-emerald-100 text-base md:text-lg max-w-2xl mx-auto leading-relaxed">
+        Platform pemetaan partisipatif berbasis koordinat nyata untuk menemukan layanan publik, kuliner UMKM lokal, fasilitas kesehatan, serta rute wisata jalan kaki antar gang lengkap dengan kontak langsung.
+      </p>
+
+      <div class="pt-4 flex flex-col sm:flex-row gap-4 justify-center">
+        <button onclick="showView('loginView')" class="bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold text-base px-8 py-4 rounded-xl shadow-xl transition">
+          Mulai Jelajah &amp; Berkontribusi
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-10 text-left">
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
+          <div class="text-2xl mb-2">📍</div>
+          <h3 class="font-bold text-base">Koordinat Presisi &amp; GPS</h3>
+          <p class="text-xs text-emerald-100 mt-1">Navigasi langsung ke titik lokasi gang menggunakan pelacakan GPS real-time.</p>
+        </div>
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
+          <div class="text-2xl mb-2">💬</div>
+          <h3 class="font-bold text-base">Kontak Langsung Warga</h3>
+          <p class="text-xs text-emerald-100 mt-1">Terhubung langsung ke WhatsApp maupun telepon pengelola UMKM dan layanan warga.</p>
+        </div>
+        <div class="bg-white/10 backdrop-blur-sm border border-white/15 p-5 rounded-2xl">
+          <div class="text-2xl mb-2">🛡️</div>
+          <h3 class="font-bold text-base">Pemetaan Kolaboratif</h3>
+          <p class="text-xs text-emerald-100 mt-1">Kontributor dapat mengusulkan titik baru dan pembaruan data dengan verifikasi Admin.</p>
+        </div>
+      </div>
+    </div>
+
+    <footer class="text-center text-xs text-emerald-200/70 py-6 border-t border-white/10">
+      &copy; 2026 Tour The Gang — Kelurahan Ditotrunan, Lumajang
+    </footer>
+  </section>
+
+  <!-- =========================================================
+       VIEW 2: HALAMAN LOGIN & PENDAFTARAN KONTRIBUTOR
+  ========================================================== -->
+  <section id="loginView" class="hidden min-h-screen flex items-center justify-center bg-slate-100 p-4">
+    <div class="bg-white max-w-md w-full rounded-2xl shadow-xl p-8 space-y-6 border border-slate-200">
+      <div class="flex justify-between items-center">
+        <button onclick="showView('landingView')" class="text-xs text-slate-500 hover:text-emerald-700 font-semibold">
+          ← Kembali ke Beranda
+        </button>
+        <span class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">Akses Sistem</span>
+      </div>
+
+      <div>
+        <h2 id="authTitle" class="text-2xl font-bold text-slate-900">Masuk ke Tour The Gang</h2>
+        <p id="authSubtitle" class="text-xs text-slate-500 mt-1">Gunakan akun Admin atau Kontributor untuk mengakses peta Ditotrunan.</p>
+      </div>
+
+      <form id="authForm" onsubmit="handleAuth(event)" class="space-y-4 text-sm">
+        <div id="nameField" class="hidden">
+          <label class="block font-medium mb-1">Nama Lengkap</label>
+          <input type="text" id="authName" placeholder="Nama warga / pengurus" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-emerald-600" />
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Email</label>
+          <input type="email" id="authEmail" required placeholder="nama@email.com" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-emerald-600" />
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Password</label>
+          <input type="password" id="authPassword" required minlength="6" placeholder="Minimal 6 karakter" class="w-full border border-slate-300 rounded-xl px-3.5 py-2.5 focus:outline-none focus:border-emerald-600" />
+        </div>
+
+        <button type="submit" id="authSubmitBtn" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-3 rounded-xl shadow transition">
+          Masuk Sekarang
+        </button>
+      </form>
+
+      <div class="text-center text-xs text-slate-600 pt-2 border-t">
+        <span id="authToggleText">Belum punya akun kontributor?</span>
+        <button type="button" onclick="toggleAuthMode()" id="authToggleBtn" class="text-emerald-700 font-bold underline ml-1">
+          Daftar Akun Baru
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- =========================================================
+       VIEW 3: APLIKASI UTAMA (PETA & DASHBOARD ROLE)
+  ========================================================== -->
+  <section id="appView" class="hidden h-screen flex flex-col overflow-hidden">
+    <!-- Header -->
+    <header class="bg-emerald-700 text-white px-4 py-3 shadow-md flex flex-wrap items-center justify-between gap-2 z-20">
+      <div class="flex items-center gap-3">
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg font-bold leading-tight">Tour The Gang</h1>
+            <span id="roleBadge" class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-400 text-slate-900">
+              KONTRIBUTOR
+            </span>
+          </div>
+          <p id="userEmailDisplay" class="text-[11px] text-emerald-100">Ditotrunan, Lumajang</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Tombol Antrean Persetujuan (Hanya muncul untuk ADMIN) -->
+        <button id="adminQueueBtn" onclick="toggleApprovalModal(true)" class="hidden bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-2 rounded-lg shadow flex items-center gap-1.5">
+          🔔 Persetujuan (<span id="pendingCount">0</span>)
+        </button>
+
+        <button onclick="locateUser()" class="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-400">
+          📍 Posisi Saya
+        </button>
+        <button onclick="openCreateModal()" class="bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold px-3 py-2 rounded-lg shadow">
+          + Usulkan / Tambah Titik
+        </button>
+        <button onclick="logoutUser()" class="bg-emerald-900 hover:bg-emerald-950 text-emerald-100 text-xs font-semibold px-3 py-2 rounded-lg">
+          Keluar
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter & Pencarian -->
+    <div class="bg-white border-b px-4 py-2.5 flex flex-wrap gap-2 items-center z-10">
+      <input id="searchInput" type="text" placeholder="Cari nama tempat atau gang..."
+        oninput="renderLocations()"
+        class="flex-1 min-w-[180px] text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-600" />
+      <select id="categoryFilter" onchange="renderLocations()"
+        class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
+        <option value="all">Semua Kategori</option>
+        <option value="layanan">🏛️ Layanan Publik</option>
+        <option value="kuliner">🍜 Kuliner & UMKM</option>
+        <option value="kesehatan">🏥 Kesehatan & Darurat</option>
+        <option value="fasilitas">🕌 Fasilitas Umum</option>
+      </select>
+      <button id="tourBtn" onclick="toggleTourRoute()"
+        class="text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-700 text-emerald-700 hover:bg-emerald-50">
+        🗺️ Tampilkan Rute Tur
+      </button>
+    </div>
+
+    <!-- Konten Utama -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+      <aside id="locationList" class="w-full md:w-96 bg-white border-r overflow-y-auto p-3 space-y-3 h-1/2 md:h-full order-2 md:order-1">
+        <p class="text-sm text-slate-400 text-center py-6">Memuat titik koordinat Ditotrunan...</p>
+      </aside>
+
+      <section class="flex-1 relative h-1/2 md:h-full order-1 md:order-2">
+        <div id="map"></div>
+        <div id="pickBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg">
+          Klik titik lokasi di peta untuk mengambil koordinat...
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- =========================================================
+       MODAL 1: TAMBAH / EDIT TITIK LOKASI
+  ========================================================== -->
   <div id="addModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
     <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b pb-2">
-        <h2 class="font-bold text-base">Tambah Titik Lokasi Baru</h2>
+        <h2 id="modalTitle" class="font-bold text-base">Tambah Titik Lokasi Baru</h2>
         <button onclick="toggleAddModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
       </div>
 
+      <p id="contributorNotice" class="hidden text-[11px] bg-amber-50 text-amber-800 border border-amber-200 p-2.5 rounded-lg">
+        ℹ️ Sebagai <b>Kontributor</b>, data baru atau perubahan Anda akan masuk ke antrean verifikasi <b>Admin</b> sebelum tampil secara publik.
+      </p>
+
       <form id="addForm" onsubmit="saveLocation(event)" class="space-y-3 text-sm">
+        <input type="hidden" id="fId" />
         <div>
           <label class="block font-medium mb-1">Nama Tempat / Usaha *</label>
           <input type="text" id="fName" required placeholder="Contoh: Warung Kopi Gang 3" class="w-full border rounded-lg px-3 py-2" />
@@ -108,14 +242,33 @@
           </div>
         </div>
         <div>
-          <label class="block font-medium mb-1">Jam Buka & Keterangan</label>
+          <label class="block font-medium mb-1">Jam Buka &amp; Keterangan</label>
           <input type="text" id="fHours" value="08.00 - 17.00 WIB" class="w-full border rounded-lg px-3 py-2 mb-2" />
           <textarea id="fDesc" rows="2" placeholder="Informasi singkat tempat..." class="w-full border rounded-lg px-3 py-2"></textarea>
         </div>
         <button type="submit" id="submitBtn" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg">
-          Simpan ke Database
+          Kirim Data
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL 2: PANEL PERSETUJUAN KHUSUS ADMIN
+  ========================================================== -->
+  <div id="approvalModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-2xl w-full p-5 shadow-xl space-y-4 max-h-[85vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-3">
+        <div>
+          <h2 class="font-bold text-base text-slate-900">Panel Persetujuan Perubahan (Admin)</h2>
+          <p class="text-xs text-slate-500">Tinjau usulan titik lokasi baru maupun perubahan data dari kontributor.</p>
+        </div>
+        <button onclick="toggleApprovalModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
+      <div id="pendingList" class="space-y-3">
+        <p class="text-sm text-slate-400 text-center py-6">Tidak ada usulan yang menunggu persetujuan.</p>
+      </div>
     </div>
   </div>
 
