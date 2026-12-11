@@ -2,7 +2,7 @@
 // KONFIGURASI SUPABASE AUTH (ISI URL & PUBLISHABLE KEY ANDA)
 // =========================================================
 const SUPABASE_URL = 'https://qfzkggkoagpfbhllmnhs.supabase.co';
-const SUPABASE_ANON_KEY = 'GANTI_DENGAN_PUBLISHABLE_KEY_ANDA';
+const SUPABASE_ANON_KEY = 'sb_publishable_JhV7xkjScvoOqZCt35kDjg_zNKXTPxO';
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 // State Pengguna & Role
