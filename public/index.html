@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tour The Gang - Ditotrunan</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    #map { height: 100%; width: 100%; z-index: 1; }
+    .custom-pin {
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 9999px; color: white; font-weight: bold;
+      border: 3px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+  <header class="bg-emerald-700 text-white px-4 py-3 shadow-md flex items-center justify-between z-20">
+    <div>
+      <h1 class="text-lg font-bold leading-tight">Tour The Gang</h1>
+      <p class="text-xs text-emerald-100">Jelajah Wilayah & Direktori Kontak Ditotrunan</p>
+    </div>
+    <div class="flex gap-2">
+      <button onclick="locateUser()" class="bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-400">
+        📍 Posisi Saya
+      </button>
+      <button onclick="toggleAddModal(true)" class="bg-amber-500 hover:bg-amber-400 text-slate-900 text-xs font-bold px-3 py-2 rounded-lg shadow">
+        + Titik Baru
+      </button>
+    </div>
+  </header>
+
+  <div class="bg-white border-b px-4 py-2.5 flex flex-wrap gap-2 items-center z-10">
+    <input id="searchInput" type="text" placeholder="Cari nama tempat atau gang..."
+      oninput="renderLocations()"
+      class="flex-1 min-w-[180px] text-sm border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-emerald-600" />
+    <select id="categoryFilter" onchange="renderLocations()"
+      class="text-sm border border-slate-300 rounded-lg px-3 py-1.5 bg-white">
+      <option value="all">Semua Kategori</option>
+      <option value="layanan">🏛️ Layanan Publik</option>
+      <option value="kuliner">🍜 Kuliner & UMKM</option>
+      <option value="kesehatan">🏥 Kesehatan & Darurat</option>
+      <option value="fasilitas">🕌 Fasilitas Umum</option>
+    </select>
+    <button id="tourBtn" onclick="toggleTourRoute()"
+      class="text-xs font-semibold px-3 py-2 rounded-lg border border-emerald-700 text-emerald-700 hover:bg-emerald-50">
+      🗺️ Tampilkan Rute Tur
+    </button>
+  </div>
+
+  <main class="flex-1 flex flex-col md:flex-row overflow-hidden">
+    <aside id="locationList" class="w-full md:w-96 bg-white border-r overflow-y-auto p-3 space-y-3 h-1/2 md:h-full order-2 md:order-1">
+      <p class="text-sm text-slate-400 text-center py-6">Memuat titik koordinat Ditotrunan...</p>
+    </aside>
+
+    <section class="flex-1 relative h-1/2 md:h-full order-1 md:order-2">
+      <div id="map"></div>
+      <div id="pickBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[1000] bg-slate-900 text-white text-xs px-4 py-2 rounded-full shadow-lg">
+        Klik titik lokasi di peta untuk mengambil koordinat...
+      </div>
+    </section>
+  </main>
+
+  <div id="addModal" class="hidden fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl max-w-md w-full p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h2 class="font-bold text-base">Tambah Titik Lokasi Baru</h2>
+        <button onclick="toggleAddModal(false)" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+      </div>
+
+      <form id="addForm" onsubmit="saveLocation(event)" class="space-y-3 text-sm">
+        <div>
+          <label class="block font-medium mb-1">Nama Tempat / Usaha *</label>
+          <input type="text" id="fName" required placeholder="Contoh: Warung Kopi Gang 3" class="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block font-medium mb-1">Kategori *</label>
+            <select id="fCategory" class="w-full border rounded-lg px-3 py-2 bg-white">
+              <option value="layanan">Layanan Publik</option>
+              <option value="kuliner">Kuliner & UMKM</option>
+              <option value="kesehatan">Kesehatan</option>
+              <option value="fasilitas">Fasilitas Umum</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium mb-1">No. WhatsApp / Telp</label>
+            <input type="text" id="fPhone" placeholder="628123456789" class="w-full border rounded-lg px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Alamat Gang / RT-RW *</label>
+          <input type="text" id="fAddress" required placeholder="Gang Melati RT 01 RW 02, Ditotrunan" class="w-full border rounded-lg px-3 py-2" />
+        </div>
+        <div>
+          <div class="flex justify-between items-center mb-1">
+            <label class="font-medium">Koordinat (Lat, Lng) *</label>
+            <button type="button" onclick="startMapPick()" class="text-xs text-emerald-700 font-semibold underline">
+              🎯 Pilih dari Peta
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="number" step="any" id="fLat" required placeholder="-8.1335" class="w-full border rounded-lg px-3 py-2" />
+            <input type="number" step="any" id="fLng" required placeholder="113.2248" class="w-full border rounded-lg px-3 py-2" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-medium mb-1">Jam Buka & Keterangan</label>
+          <input type="text" id="fHours" value="08.00 - 17.00 WIB" class="w-full border rounded-lg px-3 py-2 mb-2" />
+          <textarea id="fDesc" rows="2" placeholder="Informasi singkat tempat..." class="w-full border rounded-lg px-3 py-2"></textarea>
+        </div>
+        <button type="submit" id="submitBtn" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-lg">
+          Simpan ke Database
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
